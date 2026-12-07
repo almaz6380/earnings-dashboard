@@ -21,6 +21,40 @@ export function vervollstaendige(s) {
   return s;
 }
 
+// Ältere Tage aus /api/archiv (server/archiv.js) vor die jungen der Zusammenfassung setzen.
+// Bis `archiv.bis` zählt nur das Archiv, danach nur die Zusammenfassung - so zählt kein Tag
+// doppelt, auch wenn ein Lauf zwischen den beiden Teilen abbrach. Erst nach
+// `vervollstaendige`, weil die Quellenzeilen dann eigene Tageswerte haben.
+export function mitArchiv(s, archiv) {
+  if (!s || !archiv?.bis || (archiv.base && archiv.base !== s.baseCurrency)) return s;
+  const bis = archiv.bis;
+  const verbinde = (alt, jung) => {
+    const t = {};
+    for (const d in alt || {}) if (d <= bis) t[d] = alt[d];
+    for (const d in jung || {}) if (d > bis) t[d] = jung[d];
+    return t;
+  };
+  for (const [id, q] of Object.entries(s.bySource || {})) {
+    if (archiv.quellen?.[id]) q.tage = verbinde(archiv.quellen[id], q.tage);
+  }
+  for (const a of s.apps || []) {
+    const z = archiv.apps?.[a.key];
+    if (!z) continue;
+    // Die App zählt nur die Quellen, die die Zusammenfassung ihr zuordnet (die, die in die
+    // Gesamtsumme gehen); das Archiv führt alle.
+    const altGesamt = {};
+    for (const q of a.sources || []) {
+      const alt = z.quellen?.[q.id];
+      if (!alt) continue;
+      q.tage = verbinde(alt, q.tage);
+      for (const d in alt) if (d <= bis) altGesamt[d] = Math.round(((altGesamt[d] || 0) + alt[d]) * 100) / 100;
+    }
+    a.tage = verbinde(altGesamt, a.tage);
+    if (z.kz) a.kz = verbinde(z.kz, a.kz);
+  }
+  return s;
+}
+
 export const VOREINSTELLUNGEN = [
   { id: 'd7', t: '7 Tage' },
   { id: 'd30', t: '30 Tage' },

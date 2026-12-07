@@ -15,7 +15,7 @@ import { ukey } from './users.js';
 // Erhöhen, wenn sich die Form der Zusammenfassung ändert (buildSummary), damit nach einem
 // Deploy keine Zusammenfassung alter Form ausgeliefert wird. Vergessen ist nicht schlimm,
 // aber sichtbar: bis zum nächsten Sammellauf sähe die App die alte Form.
-export const FORM = 1;
+export const FORM = 2;
 
 export const schluessel = (id) => ukey(id, 'zusammenfassung');
 

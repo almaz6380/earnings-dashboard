@@ -24,7 +24,7 @@ export const appKey = (name) => {
 // (Gutschrift oder Auszahlung), reicht es bis Ende Vormonat, sonst nimmt die Rechnung
 // bis zum 8. an, dass der Vormonat noch fehlt.
 // AdMob zählt mit, weil es bei gleicher Publisher-ID dasselbe Guthaben ist.
-export function seitAuszahlung({ eurDaily, offen, verlauf, today, waehrung = null, base = null }) {
+export function seitAuszahlung({ eurDaily, offen, verlauf, today, waehrung = null, base = null, monate = null }) {
   const monat = today.slice(0, 7);
   const [y, m] = monat.split('-').map(Number);
   const vormonat = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
@@ -43,8 +43,25 @@ export function seitAuszahlung({ eurDaily, offen, verlauf, today, waehrung = nul
   // Der letzte schon gebuchte Monat ist der vor `von`.
   const [vy, vm] = von.split('-').map(Number);
   const gebuchtBis = new Date(Date.UTC(vy, vm - 2, 1)).toISOString().slice(0, 7);
-  const herkunft = herkunftGuthaben({ eurDaily, offen, bis: gebuchtBis });
+  // Monatssummen samt Archiv, sonst nur aus den Tageswerten, die da sind.
+  const herkunft = herkunftGuthaben({ monate: monate || monateAus(eurDaily), offen, bis: gebuchtBis });
   return { wert: round2(offen + laufend), offen: round2(offen), laufend, von, nach, heute, schwelle, herkunft };
+}
+
+// Monatssummen von AdMob und AdSense aus Tageswerten, in der Form, die herkunftGuthaben liest.
+export function monateAus(eurDaily) {
+  const out = {};
+  for (const id of ADS) {
+    for (const d in eurDaily[id] || {}) ((out[d.slice(0, 7)] ||= { admob: 0, adsense: 0 })[id] += eurDaily[id][d]);
+  }
+  return out;
+}
+
+// Aus { quelle: { monat: € } } die Form { monat: { admob, adsense } } für herkunftGuthaben.
+function monatsSummenAds(jeMonat) {
+  const out = {};
+  for (const id of ADS) for (const [m, v] of Object.entries(jeMonat[id] || {})) ((out[m] ||= { admob: 0, adsense: 0 })[id] += v);
+  return out;
 }
 
 // Mindestbetrag für eine Auszahlung, wie Google ihn für AdSense (und damit auch AdMob) nennt.
@@ -56,21 +73,16 @@ const SCHWELLEN = { EUR: 70, USD: 100 };
 // ausgezahlt. Je Monat wird nach dem Verhältnis von AdMob und AdSense aufgeteilt. Geschätzt,
 // weil die gebuchten Beträge von den Tageschätzungen um ein paar Prozent abweichen.
 // Was vor Beginn der Aufzeichnung liegt, bleibt `unbekannt` statt geraten.
-export function herkunftGuthaben({ eurDaily, offen, bis }) {
+export function herkunftGuthaben({ monate, eurDaily, offen, bis }) {
   const ergebnis = { admob: 0, adsense: 0, unbekannt: 0 };
   let rest = offen;
   if (!(rest > 0)) return ergebnis;
-  const monatsSumme = {};
-  let erster = null;
-  for (const id of ADS) {
-    for (const [d, v] of Object.entries(eurDaily[id] || {})) {
-      const mo = d.slice(0, 7);
-      ((monatsSumme[mo] ||= { admob: 0, adsense: 0 })[id] += v);
-      if (!erster || d < erster) erster = d;
-    }
-  }
+  // Monatssummen je Werbequelle: { 'YYYY-MM': { admob, adsense } }. Sie kommen aus dem
+  // jungen Verlauf und dem Archiv zusammen; ältere Tageswerte hat der Worker gar nicht.
+  const monatsSumme = monate || monateAus(eurDaily || {});
+  const erster = Object.keys(monatsSumme).sort()[0] || null;
   let mo = bis;
-  while (rest > 0.005 && erster && mo >= erster.slice(0, 7)) {
+  while (rest > 0.005 && erster && mo >= erster) {
     const z = monatsSumme[mo] || { admob: 0, adsense: 0 };
     const t = z.admob + z.adsense;
     if (t > 0) {
@@ -114,13 +126,21 @@ const nurMitBetrag = (daily) => {
 // Eine Zeile je App und Plattform: iOS und Android sind im Store getrennte Apps und
 // sollen einzeln sichtbar sein. Was ohne Plattform kommt (RevenueCat je Projekt),
 // bekommt eine eigene Zeile ohne Zusatz, statt einer Plattform zugeschlagen zu werden.
-const zeilenKey = (appId, app) => {
+export const zeilenKey = (appId, app) => {
   const basis = appKey((app?.name || appId).trim());
   if (!basis) return null;
   return app?.platform ? `${basis}:${app.platform}` : basis;
 };
 
-export function buildSummary(history, fx, latest = null, now = new Date()) {
+// `archivMonate`: die Monatssummen des Archivs (server/archiv.js). Tage bis `archivMonate.bis`
+// zählen nur von dort, jüngere nur aus `history` - so zählt ein Tag, der nach einem
+// abgebrochenen Lauf kurz in beiden Teilen steht, trotzdem nur einmal.
+export function buildSummary(history, fx, latest = null, now = new Date(), archivMonate = null) {
+  // In anderer Währung vorgerechnet (Währung gerade umgestellt): lieber ohne Archiv, bis der
+  // nächste Actions-Lauf es neu rechnet, als zwei Währungen zu mischen.
+  if (archivMonate && archivMonate.base !== fx.base) archivMonate = null;
+  const archivBis = archivMonate?.bis || null;
+  const imArchiv = (d) => archivBis != null && d <= archivBis;
   const today = now.toISOString().slice(0, 10);
   const meta = Object.fromEntries(SOURCES.map((s) => [s.meta.id, s.meta]));
   const dstr = (n) => new Date(now.getTime() - n * 86400000).toISOString().slice(0, 10);
@@ -148,6 +168,7 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
   for (const [id, days] of Object.entries(history.daily || {})) {
     eurDaily[id] = {};
     for (const [date, byCur] of Object.entries(days)) {
+      if (imArchiv(date)) continue;
       let sum = 0;
       for (const [cur, amt] of Object.entries(byCur)) {
         const v = toBase(amt, cur, fx);
@@ -157,8 +178,15 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
     }
   }
 
+  // Quellen, die nur noch im Archiv Tage haben, gibt es trotzdem - sonst fiele eine
+  // abgeschaltete Quelle aus der Monatsreihe, sobald ihre Tage archiviert sind.
+  const archivMonatsSummen = archivMonate?.monate || {};
+  const imArchivVorhanden = (id) => Object.keys(archivMonatsSummen[id] || {}).length > 0;
+  for (const id of Object.keys(archivMonatsSummen)) eurDaily[id] ||= {};
+  for (const [cur, betrag] of Object.entries(archivMonate?.nichtUmgerechnet || {})) nichtUmgerechnet(cur, betrag, null);
+
   // Abo-Umsatz: RevenueCat-Tageswerte, sonst Store-Erlöse (Apple Sales + Play), damit nichts doppelt zählt.
-  const hasRcDaily = Object.keys(eurDaily[SUBS_ESTIMATE] || {}).length > 0;
+  const hasRcDaily = Object.keys(eurDaily[SUBS_ESTIMATE] || {}).length > 0 || imArchivVorhanden(SUBS_ESTIMATE);
   const earnedIds = [...ADS, ...(hasRcDaily ? [SUBS_ESTIMATE] : STORES)].filter((id) => eurDaily[id]);
 
 
@@ -190,7 +218,7 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
       countsInTotal: earnedIds.includes(id),
       ...r,
       balances: balEntries, balanceDate: balEntries.length ? lastBalanceDate : null,
-      hasDaily: Object.keys(eurDaily[id] || {}).length > 0,
+      hasDaily: Object.keys(eurDaily[id] || {}).length > 0 || imArchivVorhanden(id),
       lastDayDate: letzterGemeldeter(id),
       lastDay: eurDaily[id]?.[letzterGemeldeter(id)] ?? null,
       // Alle Tageswerte mit Betrag: daraus rechnet „Analyse" jeden Zeitraum bis zwei Jahre
@@ -220,7 +248,7 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
   const todayFehlend = mitTageswerten.filter((id) => eurDaily[id]?.[today] == null).map((id) => meta[id].label);
 
   // Tagesreihe (90 Tage) und Monatsreihe (24 Monate, damit es einen Vorjahresvergleich gibt) über alle Quellen mit Tageswerten
-  const dailyIds = Object.keys(eurDaily).filter((id) => Object.keys(eurDaily[id]).length);
+  const dailyIds = Object.keys(eurDaily).filter((id) => Object.keys(eurDaily[id]).length || imArchivVorhanden(id));
   const series = [];
   for (let i = 89; i >= 0; i--) {
     const date = dstr(i);
@@ -235,6 +263,8 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
   for (const id of dailyIds) {
     const z = (jeMonat[id] = {});
     for (const d in eurDaily[id]) { const m = d.slice(0, 7); z[m] = (z[m] || 0) + eurDaily[id][d]; }
+    // Der Monat an der Grenze steht teils im Archiv, teils hier: beide Teile addieren.
+    for (const [m, v] of Object.entries(archivMonatsSummen[id] || {})) z[m] = (z[m] || 0) + v;
   }
   const monthly = [];
   for (let i = 23; i >= 0; i--) {
@@ -284,6 +314,7 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
       const proSrc = (eintrag.sources[id] ||= { id, label: meta[id]?.label || id, __daily: {} });
       const tageApp = app?.daily || {};
       for (const date in tageApp) {
+        if (imArchiv(date)) continue;
         const byCur = tageApp[date];
         let sum = 0;
         for (const cur in byCur) {
@@ -368,7 +399,9 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
     .map((d) => [d, history.balances[d].adsense.reduce((a, b) => a + (toBase(b.amount, b.currency, fx) ?? 0), 0)]);
   const googleSeitAuszahlung = bySource.adsense?.status && bySource.adsense.status !== 'unconfigured'
     ? seitAuszahlung({ eurDaily, offen: openEur, verlauf, today, base: fx.base,
-      waehrung: bySource.adsense.balances?.[0]?.currency || null })
+      waehrung: bySource.adsense.balances?.[0]?.currency || null,
+      // Monatssummen samt Archiv: das Guthaben reicht oft weiter zurück als der junge Verlauf.
+      monate: monatsSummenAds(jeMonat) })
     : null;
 
   return {
@@ -393,6 +426,8 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
     accountsEur,
     openEur,
     googleSeitAuszahlung,
+    // Was der Client per /api/archiv nachladen kann; null, solange nichts archiviert ist.
+    archiv: archivMonate?.bis ? { stand: archivMonate.stand || null, bis: archivMonate.bis } : null,
     // Nur melden, wo tatsächlich Geld fehlt. Eine Währung mit 0 (etwa Gratis-Downloads
     // in Vietnam) als Warnung anzuzeigen, behauptet eine Lücke, die es nicht gibt.
     unconverted: [...unconverted.values()].filter((u) => u.gesamt !== 0 || u.d30 !== 0).sort((a, b) => b.gesamt - a.gesamt),
