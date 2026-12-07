@@ -19,15 +19,12 @@ run_worker_first = ["/api/*"]
 SAMMELN_NUR_LEICHT = "1"
 # Alte Passwort-Hashes (N=16384) nicht prüfen - sie sprengen das CPU-Limit.
 NUR_GUENSTIGE_HASHES = "1"
-# Wessen Sammellauf der Worker anstößt (server/anstoss.js). Der Token dazu ist das
-# Secret SAMMELN_TOKEN; ohne ihn stößt der Worker nichts an.
-SAMMELN_REPO = "almaz6380/earnings-dashboard"
-
-[triggers]
-# Dieselben Zeiten wie in .github/workflows/sammeln.yml (UTC; 06:07-23:52 Wiener
-# Sommerzeit). GitHubs eigener Zeitplan liefert nur einen Bruchteil davon; dieser
-# kommt pünktlich und stößt dort den Lauf an. Workers Free erlaubt fünf Zeitpläne.
-crons = ["7,22,37,52 4-21 * * *"]
 
 [observability]
 enabled = true
+
+[triggers]
+# Leer, nicht weglassen: Ohne diesen Abschnitt ließe `wrangler deploy` einen früher
+# eingetragenen Zeitplan bei Cloudflare stehen. Gesammelt wird in GitHub Actions
+# (.github/workflows/sammeln.yml), der Worker braucht keinen Zeitplan.
+crons = []

@@ -60,11 +60,6 @@ Ort, an dem Fehler im Client auffallen, es gibt keinen Typprüfer und kein Linti
   Das rohe Archiv fasst nur der Actions-Lauf an; der Worker liest höchstens `archiv_monate`. Wer
   die Form von `archiv_monate` oder `archiv_tage` ändert, erhöht `ARCHIV_FORM`.
 
-- **Den Actions-Lauf stößt der Worker an.** GitHubs `schedule` liefert nur einen Bruchteil der
-  Läufe. Der Worker ruft per eigenem Zeitplan (`wrangler.toml` `[triggers]`) und bei „Aktualisieren“
-  `workflow_dispatch` auf (`server/anstoss.js`, Secret `SAMMELN_TOKEN`). Er sammelt dabei nie
-  selbst die schweren Quellen; der Zeitplan im Worker darf nur anstoßen.
-
 - **Eine einzige Vercel-Funktion.** Der Hobby-Tarif erlaubt zwölf pro Deployment, je
   Endpunkt eine Datei wären neunzehn. `vercel.json` leitet alles auf `api/index.js` um.
   Neue Endpunkte kommen nach `server/routen.js`, nicht als neue Datei in `api/`.
