@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icon } from './icons.jsx';
-import { fmtMoney } from './format.js';
+import { fmtMoney, fmtDay } from './format.js';
+import { SERIE } from './theme.js';
 
 // Veränderung. Die Richtung trägt der Pfeil und das Vorzeichen, nie die Farbe allein.
 export function Delta({ wert, gross, fuss, davor, cur }) {
@@ -81,5 +82,65 @@ export function AnteilsBalken({ teile, cur }) {
         ))}
       </div>
     </>
+  );
+}
+
+// Was Google bis zur nächsten Auszahlung schuldet, und woraus es besteht. Google meldet nur
+// eine Zahl; ohne Aufteilung war nicht zu erkennen, dass AdMob über dasselbe AdSense-Konto
+// auszahlt und wie viel davon Apps und wie viel Webseiten sind.
+export function AuszahlungsKachel({ g, cur }) {
+  const { wert, offen, laufend, von, nach = {}, heute = 0, schwelle, herkunft } = g;
+  const geld = (v) => fmtMoney(v, cur);
+  const anteil = (v) => (schwelle ? `${Math.min(100, (v / schwelle) * 100)}%` : '0%');
+  const fehlt = schwelle ? Math.max(0, schwelle - wert) : null;
+  return (
+    <div className="kachel seit" title="AdMob und AdSense zahlen über dasselbe AdSense-Konto aus.">
+      <div className="seit-kopf">
+        <div className="label">Seit Auszahlung</div>
+        <div className="wert">{geld(wert)}</div>
+      </div>
+      {schwelle && (
+        <>
+          <div className="seit-balken" role="img" aria-label={`${Math.round((wert / schwelle) * 100)} % von ${geld(schwelle)}`}>
+            <div className="gebucht" style={{ width: anteil(offen) }} />
+            <div className="laufend" style={{ width: anteil(Math.min(laufend, Math.max(0, schwelle - offen))) }} />
+          </div>
+          <div className="seit-fuss">
+            {Math.min(100, Math.round((wert / schwelle) * 100))} % von {geld(schwelle)}
+            {fehlt > 0 ? ` · noch ${geld(fehlt)} bis zur Auszahlung` : ' · wird mit der nächsten Abrechnung ausgezahlt'}
+          </div>
+        </>
+      )}
+
+      <div className="seit-zeile">
+        <span><i className="seit-marke gebucht" />Bei Google gutgeschrieben</span><b>{geld(offen)}</b>
+      </div>
+      {herkunft && offen > 0 && (
+        <div className="seit-teile">
+          <Teil farbe={SERIE.admob} name="Apps" wert={`≈ ${geld(herkunft.admob)}`} />
+          <Teil farbe={SERIE.adsense} name="Webseiten" wert={`≈ ${geld(herkunft.adsense)}`} />
+          {herkunft.unbekannt > 0 && <Teil name="vor der Aufzeichnung" wert={geld(herkunft.unbekannt)} />}
+          <span className="geschaetzt">geschätzt aus den Monaten davor</span>
+        </div>
+      )}
+
+      <div className="seit-zeile">
+        <span><i className="seit-marke laufend" />Seit {fmtDay(von).slice(0, 6)}, noch nicht gebucht</span><b>{geld(laufend)}</b>
+      </div>
+      <div className="seit-teile">
+        <Teil farbe={SERIE.admob} name="Apps" wert={geld(nach.admob || 0)} />
+        <Teil farbe={SERIE.adsense} name="Webseiten" wert={geld(nach.adsense || 0)} />
+        {heute > 0 && <span>davon heute {geld(heute)}</span>}
+      </div>
+    </div>
+  );
+}
+
+function Teil({ farbe, name, wert }) {
+  return (
+    <span>
+      {farbe ? <Punkt farbe={farbe} /> : <span className="punkt" style={{ background: 'var(--ink3)' }} />}
+      {name} {wert}
+    </span>
   );
 }

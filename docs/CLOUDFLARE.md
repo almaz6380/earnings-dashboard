@@ -35,6 +35,11 @@ Worker-Secrets zu Cloudflare.
   - Passwörter werden mit scrypt N=2048 gehasht (`scrypt-n2048.…`, rund 4 ms).
   - Alte N=16384-Hashes prüft der Worker gar nicht (`NUR_GUENSTIGE_HASHES`). Er meldet stattdessen, dass das Passwort einmal über „Passwort vergessen“ neu zu setzen ist.
   - Quellen mit `meta.schwer` (App Store, Google Play) holt nur der Actions-Lauf.
+- **`/api/state` wächst mit dem Verlauf.** Gemessen am 07.12.2026 (Node, 10 Apps, alle Tage mit Betrag): Parsen,
+  `buildSummary` und Antwort zusammen rund 3 ms bei 120 Tagen, rund 10 ms bei 400, rund 17 ms bei 730. Vor dem
+  Umbau auf Ein-Durchgang-Summen (`summenJeBereich`) waren es bei 730 Tagen über 50 ms. Darum holt AdMob
+  Impressionen nicht ein Jahr nach. Wächst der Verlauf auf weit über ein Jahr, braucht `/api/state` eine fertig
+  gerechnete, beim Sammeln gespeicherte Zusammenfassung statt der Rechnung je Aufruf.
 - **Sammeln nie in den Worker zurückholen.** Ein Cron-Trigger im Worker hätte dieselbe
   10-ms-Grenze.
 - **Was die offene App im Takt fragt, muss `/api/stand` bleiben.** Die Oberfläche fragt

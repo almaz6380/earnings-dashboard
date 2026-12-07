@@ -575,8 +575,11 @@ test('Seit Auszahlung: Guthaben plus was Google noch nicht gutgeschrieben hat', 
     adsense: { '2026-09-05': 0.5 },
   };
   // Mitte des Monats: August steckt schon im Guthaben, gezählt wird ab dem 1.
-  assert.deepEqual(seitAuszahlung({ eurDaily, offen: 40, verlauf: [], today: '2026-09-23' }),
-    { wert: 43.5, offen: 40, laufend: 3.5, von: '2026-09-01' });
+  const r = seitAuszahlung({ eurDaily, offen: 40, verlauf: [], today: '2026-09-23' });
+  assert.deepEqual({ wert: r.wert, offen: r.offen, laufend: r.laufend, von: r.von }, { wert: 43.5, offen: 40, laufend: 3.5, von: '2026-09-01' });
+  // Woher der laufende Teil kommt: Apps (AdMob) und Webseiten (AdSense) getrennt.
+  assert.deepEqual(r.nach, { admob: 3, adsense: 0.5 });
+  assert.equal(r.heute, 0);
   // Am 3. hat sich das Guthaben noch nicht bewegt: der August fehlt darin noch und zählt mit.
   assert.equal(seitAuszahlung({ eurDaily, offen: 40, verlauf: [['2026-08-31', 40], ['2026-09-03', 40]], today: '2026-09-03' }).von, '2026-08-01');
   // Hat Google am 2. gutgeschrieben, darf der August nicht doppelt zählen.
@@ -628,4 +631,47 @@ test('Verlauf je App: Tagesreihe enthält jede App mit Werten, gleiche Tage wie 
   assert.equal(s.appSeries.at(-1).date, s.series.at(-1).date);
   const tag = s.appSeries.find((r) => r.date === '2026-09-01');
   assert.deepEqual(tag, { date: '2026-09-01', 'mahjongroyale:ios': 3, 'anigosha:android': 1 });
+});
+
+test('Seit Auszahlung: davon heute und Auszahlungsgrenze nur in Kontowährung', async () => {
+  const { seitAuszahlung } = await import('../summary.js');
+  const eurDaily = { admob: { '2026-09-20': 1, '2026-09-23': 0.4 }, adsense: { '2026-09-23': 0.1 } };
+  const r = seitAuszahlung({ eurDaily, offen: 10, verlauf: [], today: '2026-09-23', waehrung: 'EUR', base: 'EUR' });
+  assert.equal(r.heute, 0.5);
+  assert.equal(r.schwelle, 70);
+  // Konto in USD, Anzeige in EUR: eine umgerechnete Grenze wäre nicht die, die Google anwendet.
+  assert.equal(seitAuszahlung({ eurDaily, offen: 10, verlauf: [], today: '2026-09-23', waehrung: 'USD', base: 'EUR' }).schwelle, null);
+});
+
+test('Herkunft des Guthabens: rückwärts durch die gebuchten Monate', async () => {
+  const { herkunftGuthaben } = await import('../summary.js');
+  const eurDaily = {
+    admob: { '2026-07-10': 10, '2026-08-05': 6, '2026-09-02': 99 },
+    adsense: { '2026-08-06': 2 },
+  };
+  // August (8 €) ganz, Juli zur Hälfte (5 von 10) - September ist noch nicht gebucht.
+  assert.deepEqual(herkunftGuthaben({ eurDaily, offen: 13, bis: '2026-08' }), { admob: 11, adsense: 2, unbekannt: 0 });
+  // Mehr Guthaben als aufgezeichnet: der Rest bleibt unbekannt statt geraten.
+  assert.deepEqual(herkunftGuthaben({ eurDaily, offen: 25, bis: '2026-08' }), { admob: 16, adsense: 2, unbekannt: 7 });
+  assert.deepEqual(herkunftGuthaben({ eurDaily, offen: 0, bis: '2026-08' }), { admob: 0, adsense: 0, unbekannt: 0 });
+  // Ganz ohne Aufzeichnung ist alles unbekannt.
+  assert.deepEqual(herkunftGuthaben({ eurDaily: {}, offen: 5, bis: '2026-08' }), { admob: 0, adsense: 0, unbekannt: 5 });
+});
+
+test('AdMob-Impressionen: neuer Abruf ersetzt, alte werden gekürzt, Summary reicht sie durch', () => {
+  const h = emptyHistory();
+  mergeApps(h, 'admob', { apps: [{ id: 'ca~11', name: 'Swaply', date: '2026-09-01', amount: 2, currency: 'EUR', impressions: 1000, clicks: 10 }] }, '2026-09-02');
+  mergeApps(h, 'admob', { apps: [{ id: 'ca~11', name: 'Swaply', date: '2026-09-01', amount: 3, currency: 'EUR', impressions: 1500, clicks: 12 }] }, '2026-09-03');
+  assert.deepEqual(h.apps.admob['ca~11'].kz['2026-09-01'], [1500, 12]);
+  // Ohne Impressionen (alter Bericht) bleibt kz unangetastet.
+  mergeApps(h, 'admob', { apps: [{ id: 'ca~11', name: 'Swaply', date: '2026-09-02', amount: 1, currency: 'EUR' }] }, '2026-09-03');
+  assert.equal(h.apps.admob['ca~11'].kz['2026-09-02'], undefined);
+  mergeSource(h, 'admob', { daily: [{ date: '2026-09-01', amount: 3, currency: 'EUR' }] }, '2026-09-03');
+  const s = buildSummary(h, FX, null, new Date('2026-09-03T12:00:00Z'));
+  assert.deepEqual(s.apps[0].kz, { '2026-09-01': [1500, 12] });
+  assert.deepEqual(s.bySource.admob.tage, { '2026-09-01': 3 });
+  assert.equal(s.monthly.length, 24);
+  h.apps.admob['ca~11'].kz['2020-01-01'] = [1, 0];
+  pruneHistory(h, new Date('2026-09-03T12:00:00Z'));
+  assert.equal(h.apps.admob['ca~11'].kz['2020-01-01'], undefined);
 });

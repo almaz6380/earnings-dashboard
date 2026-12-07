@@ -24,16 +24,92 @@ export const appKey = (name) => {
 // (Gutschrift oder Auszahlung), reicht es bis Ende Vormonat, sonst nimmt die Rechnung
 // bis zum 8. an, dass der Vormonat noch fehlt.
 // AdMob zählt mit, weil es bei gleicher Publisher-ID dasselbe Guthaben ist.
-export function seitAuszahlung({ eurDaily, offen, verlauf, today }) {
+export function seitAuszahlung({ eurDaily, offen, verlauf, today, waehrung = null, base = null }) {
   const monat = today.slice(0, 7);
   const [y, m] = monat.split('-').map(Number);
   const vormonat = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
   const bewegt = verlauf.some(([d, v], i) => i > 0 && d.startsWith(monat) && Math.abs(v - verlauf[i - 1][1]) > 0.005);
   const von = bewegt || Number(today.slice(8, 10)) >= 8 ? `${monat}-01` : `${vormonat}-01`;
-  const laufend = round2(ADS.reduce((a, id) => a + Object.entries(eurDaily[id] || {})
-    .filter(([d]) => d >= von && d <= today).reduce((s, [, v]) => s + v, 0), 0));
-  return { wert: round2(offen + laufend), offen: round2(offen), laufend, von };
+  const summeAb = (id) => round2(Object.entries(eurDaily[id] || {})
+    .filter(([d]) => d >= von && d <= today).reduce((s, [, v]) => s + v, 0));
+  // Getrennt nach Apps (AdMob) und Webseiten (AdSense): beide landen im selben Guthaben,
+  // und ohne die Trennung war nicht zu erkennen, woher das Geld eigentlich kommt.
+  const nach = Object.fromEntries(ADS.map((id) => [id, summeAb(id)]));
+  const laufend = round2(nach.admob + nach.adsense);
+  const heute = round2(ADS.reduce((a, id) => a + (eurDaily[id]?.[today] || 0), 0));
+  // Die Grenze gilt in der Währung des Kontos. Weicht sie von der Anzeigewährung ab,
+  // wäre jede umgerechnete Grenze eine andere als die, die Google anwendet.
+  const schwelle = waehrung && (!base || waehrung === base) ? SCHWELLEN[waehrung] ?? null : null;
+  // Der letzte schon gebuchte Monat ist der vor `von`.
+  const [vy, vm] = von.split('-').map(Number);
+  const gebuchtBis = new Date(Date.UTC(vy, vm - 2, 1)).toISOString().slice(0, 7);
+  const herkunft = herkunftGuthaben({ eurDaily, offen, bis: gebuchtBis });
+  return { wert: round2(offen + laufend), offen: round2(offen), laufend, von, nach, heute, schwelle, herkunft };
 }
+
+// Mindestbetrag für eine Auszahlung, wie Google ihn für AdSense (und damit auch AdMob) nennt.
+const SCHWELLEN = { EUR: 70, USD: 100 };
+
+// Google meldet das offene Guthaben nur als eine Zahl. Woher es stammt, lässt sich aber
+// schätzen: Gebucht werden ganze Monate, also steckt im Guthaben der letzte gebuchte Monat,
+// davor der vorletzte und so weiter, bis die Summe erreicht ist - frühere Monate sind schon
+// ausgezahlt. Je Monat wird nach dem Verhältnis von AdMob und AdSense aufgeteilt. Geschätzt,
+// weil die gebuchten Beträge von den Tageschätzungen um ein paar Prozent abweichen.
+// Was vor Beginn der Aufzeichnung liegt, bleibt `unbekannt` statt geraten.
+export function herkunftGuthaben({ eurDaily, offen, bis }) {
+  const ergebnis = { admob: 0, adsense: 0, unbekannt: 0 };
+  let rest = offen;
+  if (!(rest > 0)) return ergebnis;
+  const monatsSumme = {};
+  let erster = null;
+  for (const id of ADS) {
+    for (const [d, v] of Object.entries(eurDaily[id] || {})) {
+      const mo = d.slice(0, 7);
+      ((monatsSumme[mo] ||= { admob: 0, adsense: 0 })[id] += v);
+      if (!erster || d < erster) erster = d;
+    }
+  }
+  let mo = bis;
+  while (rest > 0.005 && erster && mo >= erster.slice(0, 7)) {
+    const z = monatsSumme[mo] || { admob: 0, adsense: 0 };
+    const t = z.admob + z.adsense;
+    if (t > 0) {
+      const anteilig = Math.min(1, rest / t);
+      ergebnis.admob += z.admob * anteilig;
+      ergebnis.adsense += z.adsense * anteilig;
+      rest -= t * anteilig;
+    }
+    const [jj, mm] = mo.split('-').map(Number);
+    mo = new Date(Date.UTC(jj, mm - 2, 1)).toISOString().slice(0, 7);
+  }
+  ergebnis.unbekannt = rest > 0.005 ? round2(rest) : 0;
+  ergebnis.adsense = round2(ergebnis.adsense);
+  // Rundungsrest dem AdMob-Teil zuschlagen, damit die drei Teile genau das Guthaben ergeben.
+  ergebnis.admob = round2(offen - ergebnis.adsense - ergebnis.unbekannt);
+  return ergebnis;
+}
+
+// Alle Zeiträume in einem Durchgang. Vorher lief je Zeitraum ein eigener Filter über alle
+// Tage; bei zwei Jahren Verlauf und zehn Apps kostete das allein ein Vielfaches der 10 ms CPU,
+// die der Worker je Aufruf hat.
+const summenJeBereich = (daily, ranges) => {
+  const namen = Object.keys(ranges);
+  const grenzen = namen.map((k) => ranges[k]);
+  const werte = new Array(namen.length).fill(0);
+  for (const d in daily) {
+    const v = daily[d];
+    for (let j = 0; j < grenzen.length; j++) if (d >= grenzen[j][0] && d <= grenzen[j][1]) werte[j] += v;
+  }
+  return Object.fromEntries(namen.map((k, j) => [k, round2(werte[j])]));
+};
+
+// Schleife statt Object.fromEntries(Object.entries(...).filter(...)): das Zwischenpaar je Tag
+// war bei zwei Jahren Verlauf der teuerste Einzelposten in buildSummary.
+const nurMitBetrag = (daily) => {
+  const out = {};
+  for (const d in daily) if (daily[d]) out[d] = daily[d];
+  return out;
+};
 
 // Eine Zeile je App und Plattform: iOS und Android sind im Store getrennte Apps und
 // sollen einzeln sichtbar sein. Was ohne Plattform kommt (RevenueCat je Projekt),
@@ -85,7 +161,6 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
   const hasRcDaily = Object.keys(eurDaily[SUBS_ESTIMATE] || {}).length > 0;
   const earnedIds = [...ADS, ...(hasRcDaily ? [SUBS_ESTIMATE] : STORES)].filter((id) => eurDaily[id]);
 
-  const sumRange = (id, from, to) => round2(Object.entries(eurDaily[id] || {}).filter(([d]) => d >= from && d <= to).reduce((a, [, v]) => a + v, 0));
 
   // Ein gemeldeter Null-Tag hat einen Eintrag, ein nicht gemeldeter Tag gar keinen.
   // Daraus lässt sich ablesen, bis wann eine Quelle überhaupt geliefert hat -
@@ -101,8 +176,7 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
   const lastBalanceDate = Object.keys(history.balances || {}).sort().at(-1);
   for (const id of Object.keys(meta)) {
     const st = history.sources?.[id] || {};
-    const r = {};
-    for (const [k, [a, b]] of Object.entries(ranges)) r[k] = sumRange(id, a, b);
+    const r = summenJeBereich(eurDaily[id] || {}, ranges);
     const balances = (lastBalanceDate && history.balances[lastBalanceDate]?.[id]) || [];
     const balEntries = balances.map((b) => {
       const eur = toBase(b.amount, b.currency, fx);
@@ -119,6 +193,9 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
       hasDaily: Object.keys(eurDaily[id] || {}).length > 0,
       lastDayDate: letzterGemeldeter(id),
       lastDay: eurDaily[id]?.[letzterGemeldeter(id)] ?? null,
+      // Alle Tageswerte mit Betrag: daraus rechnet „Analyse" jeden Zeitraum bis zwei Jahre
+      // zurück, ohne dass der Server je Zeitraum rechnen muss (10 ms CPU im Worker).
+      tage: nurMitBetrag(eurDaily[id] || {}),
     };
   }
 
@@ -142,7 +219,7 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
   const todaySources = mitTageswerten.filter((id) => eurDaily[id]?.[today] != null).map((id) => meta[id].label);
   const todayFehlend = mitTageswerten.filter((id) => eurDaily[id]?.[today] == null).map((id) => meta[id].label);
 
-  // Tagesreihe (90 Tage) und Monatsreihe (12 Monate) über alle Quellen mit Tageswerten
+  // Tagesreihe (90 Tage) und Monatsreihe (24 Monate, damit es einen Vorjahresvergleich gibt) über alle Quellen mit Tageswerten
   const dailyIds = Object.keys(eurDaily).filter((id) => Object.keys(eurDaily[id]).length);
   const series = [];
   for (let i = 89; i >= 0; i--) {
@@ -153,13 +230,19 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
     row.total = round2(total);
     series.push(row);
   }
+  // Je Quelle einmal über alle Tage, nach Monat gesammelt - nicht 24-mal über alles.
+  const jeMonat = {};
+  for (const id of dailyIds) {
+    const z = (jeMonat[id] = {});
+    for (const d in eurDaily[id]) { const m = d.slice(0, 7); z[m] = (z[m] || 0) + eurDaily[id][d]; }
+  }
   const monthly = [];
-  for (let i = 11; i >= 0; i--) {
+  for (let i = 23; i >= 0; i--) {
     const m = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7);
     const row = { month: m };
     let total = 0;
     for (const id of dailyIds) {
-      row[id] = round2(Object.entries(eurDaily[id]).filter(([d]) => d.startsWith(m)).reduce((a, [, v]) => a + v, 0));
+      row[id] = round2(jeMonat[id][m] || 0);
       if (earnedIds.includes(id)) total += row[id];
     }
     row.total = round2(total);
@@ -192,44 +275,54 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
       const key = zeilenKey(appId, app);
       let eintrag = appsByKey.get(key);
       if (!eintrag) {
-        eintrag = { key, app: basis, plattform, name, icon: null, sources: {}, __daily: {} };
+        eintrag = { key, app: basis, plattform, name, icon: null, sources: {}, __daily: {}, kz: null };
         appsByKey.set(key, eintrag);
       }
       if (name.length > eintrag.name.length) eintrag.name = name;
       // Dieselbe App kann aus mehreren Quellen kommen; das erste gefundene Icon genügt.
       if (!eintrag.icon && app?.icon) eintrag.icon = app.icon;
       const proSrc = (eintrag.sources[id] ||= { id, label: meta[id]?.label || id, __daily: {} });
-      for (const [date, byCur] of Object.entries(app?.daily || {})) {
+      const tageApp = app?.daily || {};
+      for (const date in tageApp) {
+        const byCur = tageApp[date];
         let sum = 0;
-        for (const [cur, amt] of Object.entries(byCur)) {
+        for (const cur in byCur) {
+          const amt = byCur[cur];
           const v = toBase(amt, cur, fx);
           if (v == null) { if (!unconverted.has(String(cur).toUpperCase())) nichtUmgerechnet(cur, 0, null); } else sum += v;
         }
         eintrag.__daily[date] = round2((eintrag.__daily[date] || 0) + sum);
         proSrc.__daily[date] = round2((proSrc.__daily[date] || 0) + sum);
       }
+      // Impressionen und Klicks (nur AdMob). Zählwerte, keine Umrechnung; zusammengeführte
+      // Einträge derselben Zeile werden addiert.
+      // Der häufige Fall (eine Quelle je Zeile) übernimmt die Werte ohne Kopie.
+      if (app?.kz && !eintrag.kz) eintrag.kz = app.kz;
+      else if (app?.kz) {
+        if (!eintrag.kzKopie) { eintrag.kz = structuredClone(eintrag.kz); eintrag.kzKopie = true; }
+        for (const date in app.kz) {
+          const z = (eintrag.kz[date] ||= [0, 0]);
+          z[0] += app.kz[date][0] || 0; z[1] += app.kz[date][1] || 0;
+        }
+      }
     }
   }
   // Je App und je Quelle dieselben Zeiträume, damit die Anzeige zwischen 7 Tagen,
   // 30 Tagen und Monat umschalten kann, ohne dass die Quellenzeile stehen bleibt.
-  const zeitraeume = (daily) => {
-    const werte = {};
-    for (const [k, [von, bis]] of Object.entries(ranges)) {
-      werte[k] = round2(Object.entries(daily).filter(([d]) => d >= von && d <= bis).reduce((s, [, v]) => s + v, 0));
-    }
-    return werte;
-  };
-  const nurMitBetrag = (daily) => Object.fromEntries(Object.entries(daily).filter(([, v]) => v));
+  const zeitraeume = (daily) => summenJeBereich(daily, ranges);
   const PLATTFORM = { ios: 'iOS', android: 'Android' };
   const apps = [...appsByKey.values()].map((a) => ({
     key: a.key, app: a.app, plattform: a.plattform,
     name: a.plattform ? `${a.name} (${PLATTFORM[a.plattform] || a.plattform})` : a.name,
     icon: a.icon || null, ...zeitraeume(a.__daily),
+    ...(a.kz ? { kz: a.kz } : {}),
     // Tageswerte selbst, nur Tage mit Betrag: daraus rechnet die Oberfläche jeden
     // Zeitraum, auch einen frei gewählten, ohne neuen Abruf.
     tage: nurMitBetrag(a.__daily),
+    // Bei nur einer Quelle sind deren Tageswerte dieselben wie die der App. Sie doppelt zu
+    // schicken verdoppelte die Antwort; die Oberfläche füllt sie in `vervollstaendige` nach.
     sources: Object.values(a.sources)
-      .map(({ id, label, __daily }) => ({ id, label, ...zeitraeume(__daily), tage: nurMitBetrag(__daily) }))
+      .map(({ id, label, __daily }, _, alle) => ({ id, label, ...zeitraeume(__daily), ...(alle.length > 1 ? { tage: nurMitBetrag(__daily) } : {}) }))
       .sort((x, y) => y.d30 - x.d30),
   })).sort((a, b) => b.d30 - a.d30 || b.month - a.month || a.name.localeCompare(b.name));
 
@@ -274,7 +367,8 @@ export function buildSummary(history, fx, latest = null, now = new Date()) {
     .filter((d) => history.balances[d]?.adsense?.length)
     .map((d) => [d, history.balances[d].adsense.reduce((a, b) => a + (toBase(b.amount, b.currency, fx) ?? 0), 0)]);
   const googleSeitAuszahlung = bySource.adsense?.status && bySource.adsense.status !== 'unconfigured'
-    ? seitAuszahlung({ eurDaily, offen: openEur, verlauf, today })
+    ? seitAuszahlung({ eurDaily, offen: openEur, verlauf, today, base: fx.base,
+      waehrung: bySource.adsense.balances?.[0]?.currency || null })
     : null;
 
   return {

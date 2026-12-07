@@ -76,7 +76,7 @@ export function markiereAussen(zeilen, ids, feld = '__oben') {
 // ---- Tooltips -------------------------------------------------------------
 
 // Der Wert führt, der Name folgt; Serien werden mit einem kurzen Strich gekennzeichnet.
-function Zeilen({ eintraege, cur, titel, summe }) {
+function Zeilen({ eintraege, cur, titel, summe, fmt = (v) => fmtMoney(v, cur), nachtrag }) {
   return (
     <div className="tooltip">
       <div className="tt-titel">{titel}</div>
@@ -84,31 +84,37 @@ function Zeilen({ eintraege, cur, titel, summe }) {
         <div className="tt-zeile" key={e.key}>
           <span className="tt-strich" style={{ background: e.farbe }} />
           {e.name}
-          <span className="tt-wert">{fmtMoney(e.wert, cur)}</span>
+          <span className="tt-wert">{fmt(e.wert)}</span>
         </div>
       ))}
       {summe != null && (
         <div className="tt-zeile summe">Summe<span className="tt-wert">{fmtMoney(summe, cur)}</span></div>
       )}
+      {nachtrag}
     </div>
   );
 }
 
 function StapelTooltip({ active, payload, label, cur, labels, fmtLabel }) {
   if (!active || !payload?.length) return null;
+  // Die Vergleichslinie steht unter der Summe, nicht im Stapel - sie zählt nicht mit.
+  const vgl = payload.find((p) => p.dataKey === '__vergleich');
+  const zeile = vgl?.payload;
+  const vergleichsZeile = zeile && zeile.__vergleichX != null && (
+    <div className="tt-zeile vergleich">{zeile.__vergleichName || 'Vergleich'}<span className="tt-wert">{fmtMoney(zeile.__vergleich, cur)}</span></div>
+  );
   const eintraege = payload
-    .filter((p) => p.value)
+    .filter((p) => p.value && p.dataKey !== '__vergleich')
     .map((p) => ({ key: p.dataKey, name: labels[p.dataKey] || p.dataKey, wert: p.value, farbe: p.color || p.fill }))
     .reverse();
-  if (!eintraege.length) return <Zeilen titel={fmtLabel(label)} eintraege={[]} summe={0} cur={cur} />;
   const summe = eintraege.reduce((a, e) => a + e.wert, 0);
-  return <Zeilen titel={fmtLabel(label)} eintraege={eintraege} summe={eintraege.length > 1 ? summe : null} cur={cur} />;
+  return <Zeilen titel={fmtLabel(label)} eintraege={eintraege} summe={eintraege.length > 1 || !eintraege.length ? summe : null} cur={cur} nachtrag={vergleichsZeile} />;
 }
 
-function FlaechenTooltip({ active, payload, label, cur, fmtLabel, name }) {
+function FlaechenTooltip({ active, payload, label, cur, fmtLabel, name, fmt }) {
   if (!active || !payload?.length) return null;
   const p = payload[0];
-  return <Zeilen titel={fmtLabel(label)} cur={cur} eintraege={[{ key: 'w', name, wert: p.value, farbe: p.color || p.stroke }]} />;
+  return <Zeilen titel={fmtLabel(label)} cur={cur} fmt={fmt} eintraege={[{ key: 'w', name, wert: p.value, farbe: p.color || p.stroke }]} />;
 }
 
 // ---- Legende (immer vorhanden, sobald zwei Serien im Bild sind) -----------
@@ -149,7 +155,9 @@ export function Sparkline({ daten, feld = 'wert', color = SERIE.admob, hoehe = 4
 
 // ---- Trendfläche: eine Serie über die Zeit, mit Achsen und Fadenkreuz -----
 
-export function TrendFlaeche({ daten, feld, cur, color = SERIE.admob, name, fmtLabel, hoehe = 150, achsen = true }) {
+// `fmtWert` für Reihen, die keine Beträge sind (Impressionen, eCPM mit mehr Stellen).
+export function TrendFlaeche({ daten, feld, cur, color = SERIE.admob, name, fmtLabel, hoehe = 150, achsen = true, fmtWert, xKey = 'date' }) {
+  const fmtAchse = fmtWert || ((v) => fmtMoney(v, cur, 0));
   const id = useId().replace(/:/g, '');
   const letzte = daten[daten.length - 1];
   return (
@@ -162,10 +170,10 @@ export function TrendFlaeche({ daten, feld, cur, color = SERIE.admob, name, fmtL
           </linearGradient>
         </defs>
         {achsen && <CartesianGrid vertical={false} stroke={CHROM.gitter} strokeDasharray="0" />}
-        {achsen && <XAxis dataKey="date" tickFormatter={fmtLabel} tick={TICK} stroke={CHROM.achse} tickLine={false} minTickGap={28} />}
+        {achsen && <XAxis dataKey={xKey} tickFormatter={fmtLabel} tick={TICK} stroke={CHROM.achse} tickLine={false} minTickGap={28} />}
         {achsen && <YAxis tick={TICK} stroke={CHROM.achse} tickLine={false} axisLine={false} width={58}
-          tickFormatter={(v) => fmtMoney(v, cur, 0)} />}
-        <Tooltip content={<FlaechenTooltip cur={cur} fmtLabel={fmtLabel} name={name} />}
+          tickFormatter={fmtAchse} />}
+        <Tooltip content={<FlaechenTooltip cur={cur} fmtLabel={fmtLabel} name={name} fmt={fmtWert} />}
           cursor={{ stroke: CHROM.achse, strokeWidth: 1 }} />
         <Area type="monotone" dataKey={feld} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
           fill={`url(#tf${id})`} isAnimationActive={false}
@@ -224,22 +232,33 @@ export function KursLinie({ daten, stufen, zahlenAchse, bereich, ticks, fmtTick,
 
 // ---- Gestapelte Säulen: mehrere Quellen über die Zeit ---------------------
 
-export function StapelSaeulen({ daten, xKey, ids, labels, cur, fmtLabel, hoehe = 260, farben }) {
+// `vergleich`: Die Zeilen tragen `__vergleich` (Summe des Vergleichszeitraums an derselben
+// Stelle); sie liegt als blasse, gestrichelte Linie über den Säulen. Eine Linie statt
+// zweiter Säulen, damit der Stapel lesbar bleibt.
+export function StapelSaeulen({ daten, xKey, ids, labels, cur, fmtLabel, hoehe = 260, farben, vergleich = false }) {
   const zeilen = markiereAussen(daten, ids, '__oben');
+  // Unter ein paar Euro brauchen die Achsenmarken Cent, sonst stünde „1 €" zweimal da.
+  const hoechster = Math.max(0, ...daten.map((z) => Math.max(ids.reduce((a, id) => a + (z[id] || 0), 0), z.__vergleich || 0)));
+  const stellen = hoechster < 5 ? 2 : 0;
   return (
     <ResponsiveContainer width="100%" height={hoehe}>
-      <BarChart data={zeilen} margin={{ top: 6, right: 8, left: 0, bottom: 0 }} barCategoryGap="18%">
+      <ComposedChart data={zeilen} margin={{ top: 6, right: 8, left: 0, bottom: 0 }} barCategoryGap="18%">
         <CartesianGrid vertical={false} stroke={CHROM.gitter} strokeDasharray="0" />
         <XAxis dataKey={xKey} tickFormatter={fmtLabel} tick={TICK} stroke={CHROM.achse} tickLine={false} minTickGap={24} />
         <YAxis tick={TICK} stroke={CHROM.achse} tickLine={false} axisLine={false} width={58}
-          tickFormatter={(v) => fmtMoney(v, cur, 0)} />
+          tickFormatter={(v) => fmtMoney(v, cur, stellen)} />
         <Tooltip content={<StapelTooltip cur={cur} labels={labels} fmtLabel={fmtLabel} />}
           cursor={{ fill: 'rgba(255,255,255,0.045)' }} />
         {ids.map((id) => (
           <Bar key={id} dataKey={id} name={labels[id]} stackId="a" fill={farben?.[id] || farbe(id)}
             shape={<Saeule dataKey={id} />} maxBarSize={MAX_BALKEN} isAnimationActive={false} />
         ))}
-      </BarChart>
+        {vergleich && (
+          <Line type="monotone" dataKey="__vergleich" stroke={TINTE.sekundaer} strokeWidth={1.5} strokeDasharray="4 4"
+            dot={false} activeDot={{ r: 3.5, fill: TINTE.sekundaer, stroke: FLAECHE.karte, strokeWidth: 2 }}
+            isAnimationActive={false} connectNulls={false} />
+        )}
+      </ComposedChart>
     </ResponsiveContainer>
   );
 }

@@ -40,3 +40,15 @@ export function fmtMonth(ym) {
   const [y, m] = ym.split('-');
   return new Date(Date.UTC(+y, +m - 1, 1)).toLocaleString('de-DE', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
+
+// Ganze Zahlen mit Tausenderpunkt (Impressionen, Klicks).
+export function fmtGanz(v) {
+  if (v == null || Number.isNaN(v)) return '–';
+  return new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }).format(v);
+}
+
+// Anteil 0..1 als Prozent; kleine Werte (Klickrate) mit Nachkommastellen.
+export function fmtProzent(v, stellen = v != null && Math.abs(v) < 0.1 ? 2 : 0) {
+  if (v == null || Number.isNaN(v)) return '–';
+  return `${new Intl.NumberFormat('de-DE', { minimumFractionDigits: stellen, maximumFractionDigits: stellen }).format(v * 100)} %`;
+}

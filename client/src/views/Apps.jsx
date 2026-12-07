@@ -4,6 +4,7 @@ import { StapelBalken, Legende, farbe } from '../charts.jsx';
 import { Punkt, Leer } from '../components.jsx';
 import AppIcon from '../AppIcon.jsx';
 import { summeTage } from '../kennzahlen.js';
+import AppDetail from './AppDetail.jsx';
 
 const ZEITRAEUME = [
   { id: 'heute', t: 'Heute' },
@@ -30,7 +31,7 @@ const summeIn = (tage, [von, bis]) => summeTage(tage, von, bis);
 // Quellen, die überhaupt je App aufschlüsseln können (AdSense sind Webseiten, keine Apps).
 const APP_QUELLEN = ['admob', 'revenuecat', 'appstore', 'play'];
 
-export default function Apps({ s }) {
+export default function Apps({ s, gewaehlt, onWaehle }) {
   const cur = s.baseCurrency;
   const apps = s.apps || [];
   const heute = s.todayDate || new Date().toISOString().slice(0, 10);
@@ -68,6 +69,9 @@ export default function Apps({ s }) {
   const offen = APP_QUELLEN.filter((id) => s.bySource[id]?.status === 'ok' && !genannt.has(id));
   const stumm = offen.filter((id) => s.bySource[id].countsInTotal).map((id) => s.bySource[id].label);
   const nichtGezaehlt = offen.filter((id) => !s.bySource[id].countsInTotal).map((id) => s.bySource[id].label);
+
+  const detail = gewaehlt && apps.find((a) => a.key === gewaehlt);
+  if (detail) return <AppDetail s={s} app={detail} onZurueck={() => onWaehle(null)} onApp={onWaehle} />;
 
   if (!apps.length) {
     return (
@@ -130,7 +134,7 @@ export default function Apps({ s }) {
             </thead>
             <tbody>
               {liste.map((a) => (
-                <tr key={a.key}>
+                <tr key={a.key} className="klickbar" onClick={() => onWaehle(a.key)} title="Tippen für Details und Vergleiche">
                   <td>
                     <div className="appzeile">
                       <AppIcon src={a.icon} name={a.name} color={farbe(a.sources[0]?.id)} size={32} />
@@ -169,6 +173,7 @@ export default function Apps({ s }) {
       )}
       <p className="hinweis klein">
         Gezählt wird nur, was auch in die Gesamtsumme geht, damit nichts doppelt erscheint. Jede Plattform steht in einer eigenen Zeile. Gleiche App-Namen aus verschiedenen Quellen werden je Plattform zusammengeführt, ein Untertitel nach Doppelpunkt zählt dabei nicht mit.
+        Tippe auf eine App für ihre Detailseite mit freiem Zeitraum, Vergleich und eCPM.
         Woche heißt seit Montag, Monat seit dem Ersten. AdMob meldet mit 1–2 Tagen Verzug, deshalb stehen bei „Heute“ und „Gestern“ oft noch kleine oder gar keine Beträge.
       </p>
     </>
