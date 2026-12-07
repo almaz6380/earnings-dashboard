@@ -84,13 +84,12 @@ jobs:
           TELEGRAM_BOT_NAME: ${{ secrets.TELEGRAM_BOT_NAME }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
-          SAMMELN_TOKEN: ${{ secrets.SAMMELN_TOKEN }}
         run: |
           node scripts/cloudflare-secrets.mjs "$RUNNER_TEMP/secrets.json" \
             KV_REST_API_URL KV_REST_API_TOKEN TOKEN_ENC_KEY SESSION_SECRET CRON_SECRET PUBLIC_URL \
             APP_ORIGINS BASE_CURRENCY SIGNUP GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET \
             REVENUECAT_CLIENT_ID REVENUECAT_CLIENT_SECRET TELEGRAM_BOT_TOKEN TELEGRAM_BOT_NAME \
-            RESEND_API_KEY MAIL_FROM SAMMELN_TOKEN
+            RESEND_API_KEY MAIL_FROM
           if [ "$(cat "$RUNNER_TEMP/secrets.json")" != "{}" ]; then
             npx --yes wrangler@4 secret bulk "$RUNNER_TEMP/secrets.json"
           fi

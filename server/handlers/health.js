@@ -1,7 +1,6 @@
 // Öffentliche Kurzauskunft: was ist eingerichtet, was fehlt, antwortet der Speicher.
 // Nur ja/nein und Namen - nie ein Wert. Sonst stünde ein Schlüssel offen im Netz.
 import { withCors } from '../cors.js';
-import { anstossEingerichtet } from '../anstoss.js';
 import { speicherArt, loadJSON } from '../store.js';
 import { googleConfigured } from '../google/oauth.js';
 import { konfiguriert as rcKonfiguriert } from '../revenuecat/oauth.js';
@@ -18,7 +17,7 @@ const BEKANNT = [
   'SUPABASE_URL', 'SUPABASE_SERVICE_KEY',
   'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
   'REVENUECAT_CLIENT_ID', 'REVENUECAT_CLIENT_SECRET',
-  'RESEND_API_KEY', 'MAIL_FROM', 'TELEGRAM_BOT_TOKEN', 'SIGNUP', 'SAMMELN_TOKEN',
+  'RESEND_API_KEY', 'MAIL_FROM', 'TELEGRAM_BOT_TOKEN', 'SIGNUP',
 ];
 
 export default withCors(async function handler(req, res) {
@@ -57,7 +56,6 @@ export default withCors(async function handler(req, res) {
       google: googleConfigured(),
       revenuecat: rcKonfiguriert(),
       mail: mailConfigured(),
-      anstoss: anstossEingerichtet(),
     },
   });
 });

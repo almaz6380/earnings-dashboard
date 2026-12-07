@@ -20,7 +20,7 @@ verbunden werden. Konto und Verlauf liegen unverschlüsselt in Redis und sind er
 | API und Anmeldung | Worker `einnahmen` (`worker/index.js` → `server/routen.js`) | dieselben Handler wie lokal |
 | Seiten und App-Dateien | Cloudflare Static Assets aus `client/dist` | wecken den Worker nicht, kosten nichts |
 | „Aktualisieren“ in der App | Worker, **nur leichte Quellen** | Workers Free: 10 ms CPU je Aufruf |
-| Geplanter Sammellauf, alle Quellen | GitHub Actions, `.github/workflows/sammeln.yml`, alle 15 Minuten, angestoßen vom Zeitplan des Workers | App Store und Play brauchen mehr als 10 ms CPU; GitHubs eigener Zeitplan ist unzuverlässig |
+| Geplanter Sammellauf, alle Quellen | GitHub Actions, `.github/workflows/sammeln.yml`, stündlich | App Store und Play brauchen mehr als 10 ms CPU |
 | „Liegt Neues vor?“ aus der offenen App | Worker, `/api/stand`, alle 15 s | ein Zeitstempel in einem Speicher-Befehl, damit der kurze Takt tragbar bleibt |
 | Speicher | derselbe Upstash-Redis wie vorher | nichts umzuziehen |
 
@@ -59,7 +59,7 @@ Worker-Secrets zu Cloudflare.
   vermerkt in `history.sources.admob.nachgeholt`) laufen nur im Actions-Lauf. Die App holt `/api/archiv`, wenn sich
   `archiv.stand` in der Zusammenfassung ändert, und setzt die Teile in `mitArchiv` (`client/src/analyse.js`) zusammen.
 - **Sammeln nie in den Worker zurückholen.** Ein Cron-Trigger im Worker hätte dieselbe
-  10-ms-Grenze. Der vorhandene (`scheduled` in `worker/index.js`) stößt nur den Actions-Lauf an.
+  10-ms-Grenze.
 - **Was die offene App im Takt fragt, muss `/api/stand` bleiben.** Die Oberfläche fragt
   alle 15 Sekunden nach dem Zeitstempel des letzten Laufs (alle 60 Sekunden, wenn der
   Tab nur offen steht) und lädt `/api/state` nur, wenn er sich geändert hat.
@@ -75,15 +75,11 @@ Worker-Secrets zu Cloudflare.
 - **Auf GitHubs Zeitplan ist kein Verlass.** Gemessen am 05.10.2026: 17 von rund 90
   geplanten Sammelläufen in fünf Tagen, Abstände von drei bis fünf Stunden, Minuten
   beliebig. GitHub sagt für `schedule` keine Zeit zu und verwirft Läufe unter Last; ein
-  kürzerer Zeitplan ändert daran nichts. Seit 07.12.2026 stößt deshalb der Worker den
-  Lauf an (`server/anstoss.js`, `workflow_dispatch` über die GitHub-API): mit seinem eigenen
-  Zeitplan (`wrangler.toml`, `[triggers]`, dieselben Zeiten), der pünktlich kommt, und beim
-  Tippen auf „Aktualisieren“. Höchstens ein Anstoß in fünf Minuten (`anstoss:sammeln` in
-  Redis). Der Worker sammelt dabei nicht selbst, er schickt nur eine Anfrage an GitHub - das
-  passt in die 10 ms. GitHubs eigener Zeitplan bleibt als Rückfall; doppelte Läufe stellt die
-  `concurrency`-Gruppe hintereinander, und die Sperre verhindert, dass sie sich überschreiben.
-  Braucht das Secret `SAMMELN_TOKEN` (siehe unten); ohne ihn bleibt es beim GitHub-Zeitplan.
-  Ob er ankam, zeigt `/api/health` unter `optional.anstoss`.
+  kürzerer Zeitplan ändert daran nichts. Frisch bleiben darum nur die leichten Quellen,
+  die die offene App selbst holt. Wer App Store und Play verlässlich aktuell braucht,
+  muss den Lauf von außen anstoßen — `workflow_dispatch` über die GitHub-API mit einem
+  feingranularen Token (Actions: write, nur dieses Repository), etwa aus dem Worker beim
+  Tippen auf „Aktualisieren“ oder von cron-job.org. Ohne Token bleibt es beim Zeitplan.
 - **Die Kontingente, an denen der Takt hängt.** Cloudflare Workers Free: 100.000 Aufrufe
   am Tag — der 15-Sekunden-Takt braucht höchstens 5.760. Upstash-Redis zählt Befehle:
   ganztägig offene App rund 4.000–8.000 am Tag (Takt plus ein Sammellauf alle 5 Minuten
@@ -107,7 +103,6 @@ bei Cloudflare nichts.
 | `REVENUECAT_CLIENT_ID`, `REVENUECAT_CLIENT_SECRET` | für RevenueCat per Login | RevenueCat → Projekt → Einstellungen |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME` | für die Tagesmeldung | @BotFather → `/mybots` → Bot → API Token |
 | `RESEND_API_KEY`, `MAIL_FROM` | für „Passwort vergessen“ | resend.com → API Keys |
-| `SAMMELN_TOKEN` | für pünktliche Sammelläufe | GitHub → Settings → Developer settings → Fine-grained tokens: nur dieses Repository, Berechtigung „Actions: Read and write“. Läuft er ab, meldet „Aktualisieren“ das und es bleibt beim GitHub-Zeitplan |
 | `BASE_CURRENCY`, `SIGNUP`, `APP_ORIGINS`, `PUBLIC_URL`, `CRON_SECRET` | nein | wie in `README.md` |
 
 In Google Cloud und bei RevenueCat müssen die Weiterleitungsadressen auf die neue
