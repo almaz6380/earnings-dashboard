@@ -9,7 +9,7 @@ import Logo from './Logo.jsx';
 import { Icon } from './icons.jsx';
 import { Fehlerzeile } from './components.jsx';
 import { fmtDate } from './format.js';
-import { vervollstaendige } from './analyse.js';
+import { vervollstaendige, mitArchiv } from './analyse.js';
 import { api, NATIV, DEFAULT_SERVER, getServer, setServer, setToken, hasToken, normalizeServer, apiUrl } from './api.js';
 import { splashAusblenden, beiRueckkehr, beiZurueck, beiAppLink, browserSchliessen, extern } from './native.js';
 
@@ -161,6 +161,9 @@ function Auth({ onOk, resetToken }) {
   );
 }
 
+// Ältere Tageswerte (/api/archiv), einmal je Stand: groß und ändern sich höchstens täglich.
+let archivGeladen = null;
+
 export default function App() {
   const [authed, setAuthed] = useState(null);
   // „verlauf" hieß der Reiter bis Dezember 2026; gespeicherte Lesezeichen sollen weiter passen.
@@ -185,6 +188,14 @@ export default function App() {
     try {
       const [s, st] = await Promise.all([api('/api/state'), api('/api/status')]);
       vervollstaendige(s);
+      // Ältere Tage nur holen, wenn der Actions-Lauf sie neu abgelegt hat (höchstens
+      // täglich). Klappt das nicht, zeigt die App die jüngeren Tage; Vergleiche weiter
+      // zurück melden dann wie vor dem Archiv „unvollständig".
+      const stand = s?.archiv?.stand;
+      if (stand && archivGeladen?.stand !== stand) {
+        try { archivGeladen = await api('/api/archiv'); } catch { /* beim nächsten Laden wieder */ }
+      }
+      if (stand) mitArchiv(s, archivGeladen);
       stateRef.current = s;
       setState(s); setStatus(st); setError(null);
       return s;

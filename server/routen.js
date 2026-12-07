@@ -3,6 +3,7 @@
 // damit lokal und in der Cloud nie unterschiedliche Wege existieren.
 import health from './handlers/health.js';
 import state from './handlers/state.js';
+import archiv from './handlers/archiv.js';
 import status from './handlers/status.js';
 import stand from './handlers/stand.js';
 import collect from './handlers/collect.js';
@@ -44,6 +45,7 @@ export function sicher(handler, pfad) {
 const ROH = {
   '/api/health': health,
   '/api/state': state,
+  '/api/archiv': archiv,
   '/api/status': status,
   '/api/stand': stand,
   '/api/collect': collect,

@@ -5,6 +5,7 @@ import { getRates, normBase, round2 } from './fx.js';
 import { SOURCES } from './sources/index.js';
 import { buildSummary } from './summary.js';
 import { speichere as speichereZusammenfassung } from './zusammenfassung.js';
+import { pflegeArchiv, schluesselMonate } from './archiv.js';
 import { ergaenzeIcons } from './icons.js';
 import { sendDaily } from './notify.js';
 import { getUser, listUserIds, ukey } from './users.js';
@@ -93,6 +94,8 @@ async function sammeln(u, { notify, nurLeicht }) {
   const hKey = ukey(u.id, 'history'), lKey = ukey(u.id, 'latest');
   const history = (await loadJSON(hKey)) || emptyHistory();
   const vorher = await loadJSON(lKey);
+  // Nur die kleinen Monatssummen des Archivs; das Archiv selbst fasst allein der volle Lauf an.
+  let archivMonate = await loadJSON(schluesselMonate(u.id));
   history.daily ||= {}; history.payouts ||= {}; history.balances ||= {}; history.sources ||= {}; history.apps ||= {}; history.intraday ||= {};
   const today = new Date().toISOString().slice(0, 10);
   const results = {};
@@ -111,9 +114,12 @@ async function sammeln(u, { notify, nurLeicht }) {
     const knownDates = new Set(einzeln ? Object.keys(history.daily[id] || {}) : []);
     const knownMonths = new Set(einzeln ? Object.keys(history.payouts[id] || {}) : []);
     const teile = [], fehler = [];
+    // Einmal weit zurückholen (AdMob: ein Jahr Beträge und Impressionen). Nur ohne CPU-Grenze;
+    // die alten Tage wandern im selben Lauf ins Archiv, der Worker sieht sie nie.
+    const nachholen = !nurLeicht && !s.nachgeholt;
     for (const [i, eintrag] of liste.entries()) {
       try {
-        teile.push(await src.fetchData({ ...zugaenge(u, src, eintrag), knownDates, knownMonths }));
+        teile.push(await src.fetchData({ ...zugaenge(u, src, eintrag), knownDates, knownMonths, nachholen }));
       } catch (e) {
         fehler.push(`${beschriftung(src, eintrag, i)}: ${e.message.slice(0, 200)}`);
       }
@@ -127,6 +133,7 @@ async function sammeln(u, { notify, nurLeicht }) {
     const data = vereine(teile, fehler);
     mergeSource(history, id, data, today);
     mergeApps(history, id, data, today);
+    if (nachholen && !fehler.length) s.nachgeholt = today;
     Object.assign(s, { status: 'ok', lastOk: new Date().toISOString(), lastError: null, asOf: data.asOf, note: data.note || null, extra: data.extra || {}, currency: data.currency });
     results[id] = { status: 'ok', ms: Date.now() - t0, days: data.daily?.length || 0, eintraege: teile.length, fehler: fehler.length || undefined };
   }
@@ -137,6 +144,19 @@ async function sammeln(u, { notify, nurLeicht }) {
     try { await ergaenzeIcons(history); } catch { /* ohne Icons ist der Lauf trotzdem gültig */ }
   }
 
+  // Ältere Tage ins Archiv, nur im vollen Lauf: Er hat keine CPU-Grenze, und das Archiv ist
+  // groß. Vor dem Speichern von history, damit kein Tag zwischendurch in keinem Teil steht.
+  if (!nurLeicht) {
+    try {
+      archivMonate = await pflegeArchiv(u.id, history, archivMonate, fx, { heute: today });
+    } catch (e) {
+      // history bleibt dann vollständig; die Monatssummen neu laden, falls sie schon
+      // geschrieben waren - sonst zählte die Zusammenfassung mit einer alten Grenze.
+      console.error(`Archiv ${u.id}: ${e.message}`);
+      try { archivMonate = await loadJSON(schluesselMonate(u.id)); } catch { /* alte Grenze, nur bis zum nächsten Lauf */ }
+    }
+  }
+
   merkeZwischenstand(history, today);
   pruneHistory(history);
   await saveJSON(hKey, history);
@@ -145,7 +165,7 @@ async function sammeln(u, { notify, nurLeicht }) {
   if (vorher?.gemeldetAm) { latest.gemeldetAm = vorher.gemeldetAm; latest.notify = vorher.notify; }
   await saveJSON(lKey, latest);
 
-  const summary = buildSummary(history, fx, latest);
+  const summary = buildSummary(history, fx, latest, new Date(), archivMonate);
   // Höchstens eine Meldung am Tag. Läuft der externe Viertelstunden-Cron ohne notify=0,
   // kämen sonst 96 Nachrichten täglich aufs Telefon.
   if (notify && !schonGemeldet(vorher, today)) {

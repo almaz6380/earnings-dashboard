@@ -6,6 +6,7 @@ import { emptyHistory, baseOf } from '../collect.js';
 import { buildSummary } from '../summary.js';
 import { ukey } from '../users.js';
 import { schluessel, zerlege, passt, speichere } from '../zusammenfassung.js';
+import { schluesselMonate } from '../archiv.js';
 
 // Liefert die Zusammenfassung, die der letzte Sammellauf gerechnet hat - ohne sie anzufassen,
 // darum kostet das kaum CPU, egal wie lang der Verlauf ist. Nur wenn sie fehlt oder nicht
@@ -24,10 +25,10 @@ export default withCors(requireAuth(async (req, res) => {
   const fertig = zerlege(rohFertig);
   if (fertig && passt(fertig.kopf, { latest, heute, base })) return res.status(200).send(fertig.text);
 
-  const history = await loadJSON(ukey(u.id, 'history'));
+  const [history, archivMonate] = await Promise.all([loadJSON(ukey(u.id, 'history')), loadJSON(schluesselMonate(u.id))]);
   let fx;
   try { fx = await getRates(base); } catch (e) { fx = { base, date: null, rates: {}, error: e.message }; }
-  const summary = buildSummary(history || emptyHistory(), fx, latest);
+  const summary = buildSummary(history || emptyHistory(), fx, latest, new Date(), archivMonate);
   if (fx.error) {
     // Ohne Kurse ist die Rechnung lückenhaft; die soll nicht für die nächsten Aufrufe stehen bleiben.
     summary.fxError = fx.error;

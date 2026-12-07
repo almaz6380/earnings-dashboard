@@ -42,10 +42,22 @@ Worker-Secrets zu Cloudflare.
   alle Tage mit Betrag): 0,2 ms bei 120 Tagen, 0,8 ms bei 730. Selbst gerechnet waren es rund 3, 10 und 17 ms
   bei 120, 400 und 730 Tagen (vor dem Umbau auf `summenJeBereich` über 50 ms bei 730).
   Ändert sich die Form der Zusammenfassung, `FORM` in `server/zusammenfassung.js` erhöhen.
-- **Teuer bleibt das Sammeln im Worker.** Der leichte Lauf liest den ganzen Verlauf, rechnet die Zusammenfassung
-  und schreibt beides: bei einem Jahr Verlauf rund 10 ms, mit zwei Jahren deutlich darüber. Darum holt AdMob
-  Impressionen nicht ein Jahr nach. Soll der Verlauf weit über ein Jahr wachsen, muss er geteilt werden (jüngste
-  Monate getrennt vom Rest), damit der leichte Lauf nur den jüngsten Teil anfasst.
+- **Der Verlauf ist geteilt (seit 07.12.2026).** Der leichte Lauf liest und schreibt den Verlauf und rechnet die
+  Zusammenfassung; mit dem ganzen Verlauf kostete das bei zwei Jahren rund 22 ms. Darum hält `u:<id>:history` nur
+  die letzten 120 Tage (Kontostände 62), der Rest liegt im Archiv (`server/archiv.js`):
+
+  | Schlüssel | Inhalt | schreibt | liest |
+  |---|---|---|---|
+  | `u:<id>:history` | junge Tage, dazu Quellenstatus, Auszahlungen, App-Namen aller Apps | jeder Lauf | jeder Lauf |
+  | `u:<id>:archiv` | ältere Tage roh, gleiche Form | nur Actions/CLI | nur Actions/CLI |
+  | `u:<id>:archiv_monate` | Monatssummen je Quelle in Anzeigewährung, ~1 KB | Actions | jeder Lauf, `/api/state` |
+  | `u:<id>:archiv_tage` | Tageswerte je Quelle und App, Impressionen, ~300 KB | Actions | `/api/archiv` → App |
+
+  Ein Tag zählt genau einmal: bis `bis` nur aus dem Archiv, danach nur aus `history` - auch wenn ein Lauf zwischen
+  den Schreibvorgängen abbrach und ein Tag kurz in beiden steht. Gemessen (Node, 10 Apps): leichter Lauf rund 3 ms,
+  gleich wie lang das Archiv ist. Archivieren und das einmalige Nachholen von einem Jahr AdMob (`nachholen`,
+  vermerkt in `history.sources.admob.nachgeholt`) laufen nur im Actions-Lauf. Die App holt `/api/archiv`, wenn sich
+  `archiv.stand` in der Zusammenfassung ändert, und setzt die Teile in `mitArchiv` (`client/src/analyse.js`) zusammen.
 - **Sammeln nie in den Worker zurückholen.** Ein Cron-Trigger im Worker hätte dieselbe
   10-ms-Grenze.
 - **Was die offene App im Takt fragt, muss `/api/stand` bleiben.** Die Oberfläche fragt

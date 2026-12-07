@@ -150,7 +150,8 @@ Die Meldung geht nur beim Cron-Lauf raus, nicht beim Klick auf „Aktualisieren�
   GitHub Actions alle 15 Minuten. Beim Zurückkommen in App oder Tab und nach Mitternacht lädt sie sofort.
   „Aktualisieren“ und Runterziehen bleiben als Weg, es sofort zu erzwingen. Zwei Läufe gleichzeitig kann es nicht
   geben: wer die Sperre nicht bekommt, ändert nichts, und sein Ergebnis zeigt die App ohnehin von selbst.
-- **Verlauf:** Tageswerte 2 Jahre, Kontostand-Snapshots 1 Jahr, alles in `history` im Speicher.
+- **Verlauf:** Tageswerte 2 Jahre, Kontostand-Snapshots 1 Jahr. Geteilt: die letzten 120 Tage in `history`, Älteres
+  im Archiv, das nur der Actions-Lauf schreibt (`server/archiv.js`, `/api/archiv`, siehe `docs/CLOUDFLARE.md`).
 - **Aufschlüsselung nach Apps** (Tab „Apps“): AdMob liefert sie je App, RevenueCat je Projekt, App Store Connect
   je Titel, Google Play je Produkt. AdSense bleibt außen vor – das sind Webseiten, keine Apps. Gleiche App-Namen
   aus verschiedenen Quellen (Werbung und Abos derselben App) landen in einer Zeile. Gezählt wird nur, was auch in
@@ -162,8 +163,8 @@ Die Meldung geht nur beim Cron-Lauf raus, nicht beim Klick auf „Aktualisieren�
   und „Preis je Anzeige“ (eCPM). Gerechnet wird im Client aus den Tageswerten (`client/src/analyse.js`), damit der
   Worker unter 10 ms CPU bleibt. Liegt der Vergleich vor Beginn der Aufzeichnung, gibt es keine Prozentzahl.
 - **Impressionen und Klicks** holt AdMob seit Dezember 2026 mit (`history.apps.admob[id].kz`, je Tag `[i, k]`),
-  mit dem üblichen Abruf also rückwirkend 60 Tage. Weiter zurück nicht: Ein Jahr nachzuholen hätte den leichten
-  Sammellauf im Worker über die CPU-Grenze gebracht (siehe `docs/CLOUDFLARE.md`).
+  der erste volle Actions-Lauf holt einmal gut ein Jahr nach (Beträge und Impressionen), danach 60 Tage je Abruf.
+  Die alten Tage wandern im selben Lauf ins Archiv, der Worker fasst sie nie an.
 - **Fertig gerechnet:** Der Sammellauf legt die Zusammenfassung ab (`u:<id>:zusammenfassung`), `/api/state` schickt
   sie unverändert weiter, solange kein neuerer Lauf, kein neuer Tag und keine andere Währung dazwischenkam.
 - **Seit Auszahlung:** AdMob zahlt über das AdSense-Konto aus, es gibt ein gemeinsames Guthaben. Die Kachel zeigt den

@@ -56,7 +56,17 @@ async function storeInfo(pub, fetchJSON) {
   }
 }
 
-export async function fetchData({ eintrag = {}, google, days = 60 } = {}) {
+// `nachholen`: einmal gut ein Jahr zurück, genug für den Vorjahresvergleich. Nur im
+// Actions-Lauf (collect.js), und die alten Tage landen dort gleich im Archiv (archiv.js).
+export async function fetchData({ eintrag = {}, google, days = 60, nachholen = false } = {}) {
+  if (nachholen) {
+    try {
+      return await fetchData({ eintrag, google, days: 400 });
+    } catch {
+      // Lehnt AdMob den langen Zeitraum ab, zählt wenigstens der übliche Abruf.
+      return fetchData({ eintrag, google, days });
+    }
+  }
   const googleFetch = google.fetch;
   const pub = String(eintrag.ADMOB_PUBLISHER_ID || '').replace(/^accounts\//, '');
   const body = {

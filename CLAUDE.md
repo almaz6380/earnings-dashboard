@@ -54,6 +54,12 @@ Ort, an dem Fehler im Client auffallen, es gibt keinen Typprüfer und kein Linti
   nächsten Lauf die alte Form. Wer neben dem Sammellauf den Verlauf schreibt, muss
   `u:<id>:zusammenfassung` löschen, sonst bleibt der alte Stand stehen.
 
+- **Der Verlauf ist geteilt.** `history` hält nur die letzten 120 Tage, Älteres liegt im Archiv
+  (`server/archiv.js`, Tabelle in `docs/CLOUDFLARE.md`). Bis `archiv.bis` zählt nur das Archiv,
+  danach nur `history` - wer Tage zählt, filtert an dieser Grenze, sonst zählt ein Tag doppelt.
+  Das rohe Archiv fasst nur der Actions-Lauf an; der Worker liest höchstens `archiv_monate`. Wer
+  die Form von `archiv_monate` oder `archiv_tage` ändert, erhöht `ARCHIV_FORM`.
+
 - **Eine einzige Vercel-Funktion.** Der Hobby-Tarif erlaubt zwölf pro Deployment, je
   Endpunkt eine Datei wären neunzehn. `vercel.json` leitet alles auf `api/index.js` um.
   Neue Endpunkte kommen nach `server/routen.js`, nicht als neue Datei in `api/`.
