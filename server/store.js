@@ -131,6 +131,26 @@ export async function saveJSON(name, value) {
   fs.writeFileSync(fileFor(name), JSON.stringify(value, null, 1));
 }
 
+// Text so speichern und lesen, wie er ist, ohne JSON-Umweg. Für die fertig gerechnete
+// Zusammenfassung: Sie geht unverändert als Antwort hinaus, und sie erst zu parsen und
+// wieder zu serialisieren, kostete genau die CPU, die das Speichern sparen soll.
+// Ohne Redis liegt der Text in einem JSON-Wert { __text } - dort zählt CPU nicht.
+export async function saveText(name, text) {
+  if (useRedis()) { await redis(['SET', name, text]); return; }
+  await saveJSON(name, { __text: text });
+}
+
+// Mehrere Schlüssel roh in einem Befehl: JSON bleibt Text, Text bleibt Text.
+export async function loadManyRaw(namen) {
+  if (!namen.length) return [];
+  if (useRedis()) return (await redis(['MGET', ...namen])) || namen.map(() => null);
+  return Promise.all(namen.map(async (n) => {
+    const v = await loadJSON(n);
+    if (v == null) return null;
+    return typeof v.__text === 'string' ? v.__text : JSON.stringify(v);
+  }));
+}
+
 // Alle Schlüssel mit Präfix (z. B. "user:") - für den Sammellauf über alle Konten.
 export async function listKeys(prefix) {
   if (useRedis()) {

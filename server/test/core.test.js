@@ -675,3 +675,62 @@ test('AdMob-Impressionen: neuer Abruf ersetzt, alte werden gekürzt, Summary rei
   pruneHistory(h, new Date('2026-09-03T12:00:00Z'));
   assert.equal(h.apps.admob['ca~11'].kz['2020-01-01'], undefined);
 });
+
+test('Fertige Zusammenfassung: Kopf trennt sicher, gilt nur für denselben Lauf, Tag und dieselbe Währung', async () => {
+  const z = await import('../zusammenfassung.js');
+  const summary = { collectedAt: '2026-12-07T10:00:00.000Z', todayDate: '2026-12-07', baseCurrency: 'EUR', text: 'mit\nUmbruch' };
+  const { kopf, text } = z.zerlege(z.verpacke(summary));
+  assert.deepEqual(JSON.parse(text), summary);
+  const latest = { collectedAt: '2026-12-07T10:00:00.000Z' };
+  assert.equal(z.passt(kopf, { latest, heute: '2026-12-07', base: 'EUR' }), true);
+  assert.equal(z.passt(kopf, { latest: { collectedAt: '2026-12-07T11:00:00.000Z' }, heute: '2026-12-07', base: 'EUR' }), false);
+  assert.equal(z.passt(kopf, { latest, heute: '2026-12-08', base: 'EUR' }), false);
+  assert.equal(z.passt(kopf, { latest, heute: '2026-12-07', base: 'USD' }), false);
+  assert.equal(z.passt({ ...kopf, form: z.FORM + 1 }, { latest, heute: '2026-12-07', base: 'EUR' }), false);
+  assert.equal(z.zerlege('kein Kopf'), null);
+  assert.equal(z.zerlege(null), null);
+});
+
+test('/api/state reicht die vom Sammellauf gerechnete Zusammenfassung weiter, ohne den Verlauf zu lesen', async () => {
+  const alt = { url: process.env.KV_REST_API_URL, tok: process.env.KV_REST_API_TOKEN };
+  process.env.KV_REST_API_URL = 'https://redis.example';
+  process.env.KV_REST_API_TOKEN = 'geheim';
+  const r = redisAttrappe();
+  const u = { id: 'u7', email: 'z@example.com', pwv: 1, settings: {} };
+  try {
+    const { runCollect } = await import('../collect.js');
+    const { default: state } = await import('../handlers/state.js');
+    const { neuesRes } = await import('../../worker/index.js');
+    r.daten.set('user:u7', JSON.stringify(u));
+    r.daten.set('u:u7:history', JSON.stringify({ daily: { admob: { [new Date().toISOString().slice(0, 10)]: { EUR: 5 } } } }));
+    await runCollect({ user: u, notify: false, nurLeicht: true });
+    assert.ok(r.daten.has('u:u7:zusammenfassung'), 'der Sammellauf legt sie ab');
+
+    const frage = async () => {
+      const res = neuesRes();
+      await state({ method: 'GET', headers: { cookie: `${COOKIE}=${makeToken(u)}` }, query: {} }, res);
+      return res;
+    };
+    r.befehle.length = 0;
+    const a = await frage();
+    assert.equal(a.statusCode, 200);
+    assert.match(a.headers.get('content-type'), /application\/json/);
+    assert.equal(JSON.parse(a.body).bySource.admob.today, 5);
+    assert.ok(!r.befehle.some((b) => b.includes('u:u7:history')), 'der schnelle Weg liest den Verlauf nicht');
+
+    // Ein neuerer Lauf (etwa von einem anderen Gerät) macht sie ungültig: neu rechnen und ablegen.
+    r.daten.set('u:u7:latest', JSON.stringify({ collectedAt: '2099-01-01T00:00:00.000Z' }));
+    r.befehle.length = 0;
+    const b = await frage();
+    assert.equal(JSON.parse(b.body).collectedAt, '2099-01-01T00:00:00.000Z');
+    assert.ok(r.befehle.includes('GET u:u7:history'));
+    assert.ok(r.befehle.some((x) => x.startsWith('SET u:u7:zusammenfassung')));
+    r.befehle.length = 0;
+    await frage();
+    assert.ok(!r.befehle.some((x) => x.includes('u:u7:history')), 'danach wieder der schnelle Weg');
+  } finally {
+    r.zurueck();
+    if (alt.url === undefined) delete process.env.KV_REST_API_URL; else process.env.KV_REST_API_URL = alt.url;
+    if (alt.tok === undefined) delete process.env.KV_REST_API_TOKEN; else process.env.KV_REST_API_TOKEN = alt.tok;
+  }
+});

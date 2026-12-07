@@ -44,9 +44,15 @@ Ort, an dem Fehler im Client auffallen, es gibt keinen Typprüfer und kein Linti
 
 - **Zwischenstände des Tages bleiben klein.** Die Dienste melden nur Tagessummen; der
   Stundenverlauf entsteht, weil jeder Sammellauf den Stand des laufenden Tages festhält
-  (`history.intraday`, `merkeZwischenstand`). Der Worker liest den Verlauf bei jedem
-  `/api/state`, darum: ein Punkt nur bei Änderung, höchstens einer je Viertelstunde, nur
+  (`history.intraday`, `merkeZwischenstand`). Der leichte Sammellauf im Worker liest den
+  ganzen Verlauf, darum: ein Punkt nur bei Änderung, höchstens einer je Viertelstunde, nur
   heute und gestern.
+
+- **`/api/state` liefert die gespeicherte Zusammenfassung.** Der Sammellauf rechnet sie und
+  legt sie ab (`server/zusammenfassung.js`), `/api/state` reicht sie unverändert weiter.
+  Wer die Form von `buildSummary` ändert, erhöht `FORM` - sonst sieht die App bis zum
+  nächsten Lauf die alte Form. Wer neben dem Sammellauf den Verlauf schreibt, muss
+  `u:<id>:zusammenfassung` löschen, sonst bleibt der alte Stand stehen.
 
 - **Eine einzige Vercel-Funktion.** Der Hobby-Tarif erlaubt zwölf pro Deployment, je
   Endpunkt eine Datei wären neunzehn. `vercel.json` leitet alles auf `api/index.js` um.

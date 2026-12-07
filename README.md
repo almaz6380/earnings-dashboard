@@ -162,8 +162,10 @@ Die Meldung geht nur beim Cron-Lauf raus, nicht beim Klick auf „Aktualisieren�
   und „Preis je Anzeige“ (eCPM). Gerechnet wird im Client aus den Tageswerten (`client/src/analyse.js`), damit der
   Worker unter 10 ms CPU bleibt. Liegt der Vergleich vor Beginn der Aufzeichnung, gibt es keine Prozentzahl.
 - **Impressionen und Klicks** holt AdMob seit Dezember 2026 mit (`history.apps.admob[id].kz`, je Tag `[i, k]`),
-  mit dem üblichen Abruf also rückwirkend 60 Tage. Weiter zurück nicht: Ein Jahr nachzuholen hätte `/api/state`
-  im Worker über die CPU-Grenze gebracht (siehe `docs/CLOUDFLARE.md`).
+  mit dem üblichen Abruf also rückwirkend 60 Tage. Weiter zurück nicht: Ein Jahr nachzuholen hätte den leichten
+  Sammellauf im Worker über die CPU-Grenze gebracht (siehe `docs/CLOUDFLARE.md`).
+- **Fertig gerechnet:** Der Sammellauf legt die Zusammenfassung ab (`u:<id>:zusammenfassung`), `/api/state` schickt
+  sie unverändert weiter, solange kein neuerer Lauf, kein neuer Tag und keine andere Währung dazwischenkam.
 - **Seit Auszahlung:** AdMob zahlt über das AdSense-Konto aus, es gibt ein gemeinsames Guthaben. Die Kachel zeigt den
   Weg zur Auszahlungsgrenze (70 € bzw. 100 $), das gebuchte Guthaben samt geschätzter Herkunft (Apps/Webseiten,
   rückwärts durch die gebuchten Monate, `herkunftGuthaben`) und die noch nicht gebuchten Einnahmen seit dem Ersten.
