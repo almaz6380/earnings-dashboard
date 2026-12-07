@@ -214,6 +214,7 @@ export function mergeSource(history, id, data, today) {
 export function mergeApps(history, id, data, today) {
   if (!data.apps?.length) return;
   const proQuelle = (history.apps[id] ||= {});
+  const kzFrisch = new Set();
   for (const row of data.apps) {
     if (!row?.date || typeof row.amount !== 'number' || !row.currency || !row.id) continue;
     const app = (proQuelle[row.id] ||= { name: row.name || row.id, daily: {} });
@@ -226,8 +227,20 @@ export function mergeApps(history, id, data, today) {
     // Wie bei mergeSource: ein neuer Abruf ersetzt den Tageswert, statt ihn zu verdoppeln.
     if (!app.daily[row.date] || app.daily[row.date].__fresh !== today) app.daily[row.date] = { __fresh: today };
     app.daily[row.date][cur] = Math.round(((app.daily[row.date][cur] || 0) + row.amount) * 100) / 100;
+    // Impressionen und Klicks als [i, k], so knapp wie möglich: der Worker liest den Verlauf
+    // bei jedem /api/state. Ersetzen statt verdoppeln wie beim Betrag; `frisch` merkt sich,
+    // welche Tage dieser Abruf schon neu begonnen hat (mehrere Konten, gleiche App).
+    if (typeof row.impressions === 'number') {
+      app.kz ||= {};
+      const schluessel = `${row.id}|${row.date}`;
+      if (!kzFrisch.has(schluessel)) { app.kz[row.date] = [0, 0]; kzFrisch.add(schluessel); }
+      app.kz[row.date][0] += row.impressions;
+      app.kz[row.date][1] += row.clicks || 0;
+    }
   }
-  for (const app of Object.values(proQuelle)) for (const v of Object.values(app.daily)) delete v.__fresh;
+  for (const app of Object.values(proQuelle)) {
+    for (const v of Object.values(app.daily)) delete v.__fresh;
+  }
 }
 
 // Die Dienste melden nur Tagessummen. Den Verlauf innerhalb eines Tages gibt es darum nur,
@@ -262,7 +275,10 @@ export function pruneHistory(history, now = new Date()) {
   const cutBal = new Date(now.getTime() - 365 * 86400000).toISOString().slice(0, 10);
   for (const d of Object.values(history.daily)) for (const k of Object.keys(d)) if (k < cutDaily) delete d[k];
   for (const quelle of Object.values(history.apps || {})) {
-    for (const app of Object.values(quelle)) for (const k of Object.keys(app.daily)) if (k < cutDaily) delete app.daily[k];
+    for (const app of Object.values(quelle)) {
+      for (const k of Object.keys(app.daily)) if (k < cutDaily) delete app.daily[k];
+      for (const k of Object.keys(app.kz || {})) if (k < cutDaily) delete app.kz[k];
+    }
   }
   for (const k of Object.keys(history.balances)) if (k < cutBal) delete history.balances[k];
   const cutIntra = new Date(now.getTime() - 86400000).toISOString().slice(0, 10);

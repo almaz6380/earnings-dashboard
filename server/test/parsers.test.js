@@ -342,3 +342,13 @@ test('RevenueCat: Projekt-ID aus kopierter Adresse herausziehen', () => {
   assert.equal(projektId('app.revenuecat.com/projects/eabb7358?x=1'), 'eabb7358');
   assert.equal(projektId(''), '');
 });
+
+test('AdMob-Bericht: Impressionen und Klicks je App, fehlen sie, bleibt die Zeile wie bisher', () => {
+  const r = parseReport([
+    { header: { localizationSettings: { currencyCode: 'EUR' } } },
+    { row: { dimensionValues: { DATE: { value: '20260901' }, APP: { value: 'ca~11', displayLabel: 'Swaply' } },
+      metricValues: { ESTIMATED_EARNINGS: { microsValue: '4000000' }, IMPRESSIONS: { integerValue: '2500' }, CLICKS: { integerValue: '7' } } } },
+  ]);
+  assert.equal(r.apps[0].impressions, 2500);
+  assert.equal(r.apps[0].clicks, 7);
+});

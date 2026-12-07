@@ -154,7 +154,19 @@ Die Meldung geht nur beim Cron-Lauf raus, nicht beim Klick auf „Aktualisieren�
 - **Aufschlüsselung nach Apps** (Tab „Apps“): AdMob liefert sie je App, RevenueCat je Projekt, App Store Connect
   je Titel, Google Play je Produkt. AdSense bleibt außen vor – das sind Webseiten, keine Apps. Gleiche App-Namen
   aus verschiedenen Quellen (Werbung und Abos derselben App) landen in einer Zeile. Gezählt wird nur, was auch in
-  die Gesamtsumme geht, damit nichts doppelt erscheint.
+  die Gesamtsumme geht, damit nichts doppelt erscheint. Ein Tipp auf eine App öffnet ihre Detailseite: freier
+  Zeitraum, Vergleich, Anteil an allem, Verlauf je Kanal, eCPM und Impressionen, iOS gegen Android, Wochentage.
+- **Analyse** (Tab „Analyse“, früher „Verlauf“): jeder Zeitraum (Voreinstellungen oder frei von–bis) gegen den
+  Zeitraum davor, das Vorjahr oder einen eigenen Zeitraum, nach Quelle oder nach App, in Tagen, Wochen oder Monaten.
+  „Was hat sich verändert“ sortiert nach der Veränderung in Euro und zerlegt sie bei AdMob-Apps in „mehr Anzeigen“
+  und „Preis je Anzeige“ (eCPM). Gerechnet wird im Client aus den Tageswerten (`client/src/analyse.js`), damit der
+  Worker unter 10 ms CPU bleibt. Liegt der Vergleich vor Beginn der Aufzeichnung, gibt es keine Prozentzahl.
+- **Impressionen und Klicks** holt AdMob seit Dezember 2026 mit (`history.apps.admob[id].kz`, je Tag `[i, k]`),
+  mit dem üblichen Abruf also rückwirkend 60 Tage. Weiter zurück nicht: Ein Jahr nachzuholen hätte `/api/state`
+  im Worker über die CPU-Grenze gebracht (siehe `docs/CLOUDFLARE.md`).
+- **Seit Auszahlung:** AdMob zahlt über das AdSense-Konto aus, es gibt ein gemeinsames Guthaben. Die Kachel zeigt den
+  Weg zur Auszahlungsgrenze (70 € bzw. 100 $), das gebuchte Guthaben samt geschätzter Herkunft (Apps/Webseiten,
+  rückwärts durch die gebuchten Monate, `herkunftGuthaben`) und die noch nicht gebuchten Einnahmen seit dem Ersten.
 
 ## Sicherheit
 
@@ -178,7 +190,7 @@ server/   Express (lokal) + Handler, die auch als Vercel-Funktionen laufen
   google/oauth.js Google-Logins je Konto, revenuecat/oauth.js RevenueCat-Login (PKCE)
   cors.js Freigabe für die native App, mail.js Passwort vergessen
 api/      Vercel-Einstiege (nur Re-Exports)
-client/   React-Client: Übersicht, Apps, Verlauf, Einrichten, Konto
+client/   React-Client: Übersicht, Apps (mit Detailseite), Analyse, Einrichten, Konto
   api.js Server-Adresse + Token (App), native.js Capacitor-Hooks
   ios/ android/ native Projekte (Capacitor), assets/ Icon- und Splash-Quellen
 store/    Store-Texte und Review-Hinweise, docs/APP-STORE.md Release-Checkliste

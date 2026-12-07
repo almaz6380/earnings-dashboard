@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Uebersicht from './views/Uebersicht.jsx';
-import Verlauf from './views/Verlauf.jsx';
+import Analyse from './views/Analyse.jsx';
 import Apps from './views/Apps.jsx';
 import Einrichten from './views/Einrichten.jsx';
 import Konto from './views/Konto.jsx';
@@ -9,13 +9,14 @@ import Logo from './Logo.jsx';
 import { Icon } from './icons.jsx';
 import { Fehlerzeile } from './components.jsx';
 import { fmtDate } from './format.js';
+import { vervollstaendige } from './analyse.js';
 import { api, NATIV, DEFAULT_SERVER, getServer, setServer, setToken, hasToken, normalizeServer, apiUrl } from './api.js';
 import { splashAusblenden, beiRueckkehr, beiZurueck, beiAppLink, browserSchliessen, extern } from './native.js';
 
 const TABS = [
   { id: 'uebersicht', label: 'Übersicht', icon: Icon.uebersicht },
   { id: 'apps', label: 'Apps', icon: Icon.apps },
-  { id: 'verlauf', label: 'Verlauf', icon: Icon.verlauf },
+  { id: 'analyse', label: 'Analyse', icon: Icon.verlauf },
   { id: 'einrichten', label: 'Einrichten', icon: Icon.einrichten },
   { id: 'konto', label: 'Konto', icon: Icon.konto },
 ];
@@ -162,7 +163,10 @@ function Auth({ onOk, resetToken }) {
 
 export default function App() {
   const [authed, setAuthed] = useState(null);
-  const [tab, setTab] = useState(() => (location.hash.replace('#', '') || 'uebersicht'));
+  // „verlauf" hieß der Reiter bis Dezember 2026; gespeicherte Lesezeichen sollen weiter passen.
+  const [tab, setTab] = useState(() => { const h = location.hash.replace('#', '') || 'uebersicht'; return h === 'verlauf' ? 'analyse' : h; });
+  // Detailseite einer App im Reiter „Apps"; null = die Liste.
+  const [appWahl, setAppWahl] = useState(null);
   const [state, setState] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
@@ -180,6 +184,7 @@ export default function App() {
   const load = useCallback(async () => {
     try {
       const [s, st] = await Promise.all([api('/api/state'), api('/api/status')]);
+      vervollstaendige(s);
       stateRef.current = s;
       setState(s); setStatus(st); setError(null);
       return s;
@@ -323,9 +328,11 @@ export default function App() {
   useEffect(() => { history.replaceState(null, '', `#${tab}`); }, [tab]);
   useEffect(() => { if (authed !== null) splashAusblenden(); }, [authed]);
   useEffect(() => beiZurueck(() => {
+    // Aus der App-Detailseite zuerst zurück zur Liste, nicht gleich zur Übersicht.
+    if (tab === 'apps' && appWahl) { setAppWahl(null); return true; }
     if (tab !== 'uebersicht') { setTab('uebersicht'); return true; }
     return false;
-  }), [tab]);
+  }), [tab, appWahl]);
   useEffect(() => beiAppLink((url) => {
     try {
       const u = new URL(url);
@@ -375,7 +382,7 @@ export default function App() {
 
         <nav className="tabs">
           {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
+            <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setAppWahl(null); }}>{t.label}</button>
           ))}
         </nav>
 
@@ -395,8 +402,8 @@ export default function App() {
         {!state ? (!error && <p className="hinweis">Lade Daten …</p>) : (
           <>
             {tab === 'uebersicht' && <Uebersicht s={state} onEinrichten={() => setTab('einrichten')} />}
-            {tab === 'apps' && <Apps s={state} />}
-            {tab === 'verlauf' && <Verlauf s={state} />}
+            {tab === 'apps' && <Apps s={state} gewaehlt={appWahl} onWaehle={(k) => { setAppWahl(k); scrollTo({ top: 0 }); }} />}
+            {tab === 'analyse' && <Analyse s={state} onApp={(k) => { setAppWahl(k); setTab('apps'); scrollTo({ top: 0 }); }} />}
             {tab === 'einrichten' && <Einrichten s={state} status={status} onChanged={load} onCollect={() => collect()} busy={busy} />}
             {tab === 'konto' && <Konto status={status} onLogout={logout} onChanged={load} />}
           </>
@@ -412,7 +419,7 @@ export default function App() {
       {/* Auf dem Telefon liegt die Navigation unten, in Daumenreichweite. */}
       <nav className="tabbar">
         {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); scrollTo({ top: 0 }); }} aria-current={tab === t.id ? 'page' : undefined}>
+          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setAppWahl(null); scrollTo({ top: 0 }); }} aria-current={tab === t.id ? 'page' : undefined}>
             <t.icon size={22} />{t.label}
           </button>
         ))}

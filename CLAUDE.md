@@ -26,7 +26,7 @@ Ort, an dem Fehler im Client auffallen, es gibt keinen Typprüfer und kein Linti
 | `server/` | Express lokal, dazu Handler, die auch als Vercel-Funktion laufen |
 | `server/sources/` | je Einnahmequelle ein Modul mit `meta`, `vollstaendig`, `fetchData` |
 | `server/routen.js` | Zuordnung Pfad → Handler, für beide Betriebsarten |
-| `client/` | React, Vite, recharts; `views/` sind die vier Tabs |
+| `client/` | React, Vite, recharts; `views/` sind die Reiter plus die App-Detailseite; `analyse.js` rechnet Zeiträume und Vergleiche |
 | `worker/index.js` | Cloudflare-Einstieg: baut req/res nach, reicht an `server/routen.js` weiter |
 | `api/index.js` | alter Vercel-Einstieg, nur noch als Rückweg |
 

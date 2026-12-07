@@ -63,7 +63,9 @@ export async function fetchData({ eintrag = {}, google, days = 60 } = {}) {
     reportSpec: {
       dateRange: { startDate: dateObj(daysAgo(days)), endDate: dateObj(new Date()) },
       dimensions: ['DATE', 'APP'],
-      metrics: ['ESTIMATED_EARNINGS'],
+      // Impressionen und Klicks: erst damit lässt sich sagen, ob mehr Geld aus mehr Anzeigen
+      // oder aus einem besseren Preis je Anzeige (eCPM) kam.
+      metrics: ['ESTIMATED_EARNINGS', 'IMPRESSIONS', 'CLICKS'],
       sortConditions: [{ dimension: 'DATE', order: 'ASCENDING' }],
     },
   };
@@ -92,7 +94,12 @@ export function parseReport(res, store = {}) {
     const amount = Number(row.metricValues?.ESTIMATED_EARNINGS?.microsValue ?? 0) / 1e6;
     proTag[date] = round2((proTag[date] || 0) + amount);
     const app = row.dimensionValues?.APP;
-    if (app) apps.push({ id: app.value, name: app.displayLabel || app.value, date, amount, currency, ...zuStore(store, app.value) });
+    const zahl = (k) => { const v = row.metricValues?.[k]?.integerValue; return v == null ? null : Number(v) || 0; };
+    const impressions = zahl('IMPRESSIONS'), clicks = zahl('CLICKS');
+    if (app) {
+      apps.push({ id: app.value, name: app.displayLabel || app.value, date, amount, currency, ...zuStore(store, app.value),
+        ...(impressions != null ? { impressions, clicks: clicks ?? 0 } : {}) });
+    }
   }
   const daily = Object.entries(proTag).sort().map(([date, amount]) => ({ date, amount, currency }));
   return { currency, asOf: new Date().toISOString(), daily, apps, balance: null, extra: {}, note: 'AdMob meldet mit 1–2 Tagen Verzug. Das Guthaben führt Google gemeinsam mit AdSense.' };
