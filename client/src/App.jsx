@@ -220,11 +220,18 @@ export default function App() {
     laeuft.current = true;
     if (auto) setStill(true); else { setBusy(true); setError(null); }
     try {
-      const r = await api('/api/collect', { method: 'POST' });
+      // Von Hand: zusätzlich den vollen Lauf in GitHub Actions anstoßen (App Store, Play).
+      // Still im Hintergrund nicht - das übernimmt der Zeitplan des Workers.
+      const r = await api(auto ? '/api/collect' : '/api/collect?anstoss=1', { method: 'POST' });
       await load();
       // Ein anderer Lauf war schon unterwegs (der geplante oder ein zweites Gerät).
       // Kein Fehler, aber ohne Hinweis sähe es aus, als hätte das Tippen nichts getan.
-      if (r?.laeuft && !auto) setFlash('Ein Sammellauf läuft gerade – die neuen Zahlen erscheinen von selbst.');
+      if (!auto) {
+        const a = r?.anstoss?.status;
+        if (a === 'angestossen') setFlash('App Store und Google Play werden geholt – in ein bis zwei Minuten erscheinen sie von selbst.');
+        else if (a === 'fehler') setFlash(`App Store und Google Play kommen erst mit dem nächsten geplanten Lauf: ${r.anstoss.meldung}`);
+        else if (r?.laeuft) setFlash('Ein Sammellauf läuft gerade – die neuen Zahlen erscheinen von selbst.');
+      }
     } catch (e) {
       if (e.status === 401) abgemeldet();
       // Ohne Netz im Hintergrund nicht alle paar Minuten eine rote Zeile zeigen;

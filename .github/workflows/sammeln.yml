@@ -38,8 +38,9 @@ on:
 # Verlaesslich frisch sind deshalb nur die leichten Quellen, die die offene App selbst
 # holt (AUTO_MS in client/src/App.jsx). App Store und Google Play haengen an diesem
 # Lauf; sie melden tageweise, der heutige Stand haengt also nicht an ihnen.
-# Soll es verlaesslich sein, muss der Lauf von aussen angestossen werden
-# (workflow_dispatch mit einem Token), nicht vom Zeitplan - siehe docs/CLOUDFLARE.md.
+# Deshalb stoesst seit 07.12.2026 der Worker diesen Lauf an (workflow_dispatch, server/anstoss.js):
+# mit seinem eigenen, puenktlichen Zeitplan (wrangler.toml) und beim Tippen auf
+# "Aktualisieren". Braucht das Secret SAMMELN_TOKEN. Der Zeitplan hier bleibt als Rueckfall.
 
 concurrency:
   # Zwei Laeufe gleichzeitig wuerden einander den Verlauf ueberschreiben.

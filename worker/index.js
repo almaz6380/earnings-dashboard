@@ -13,6 +13,7 @@
 // Statische Dateien (client/dist) liefert Cloudflare selbst aus, ohne diesen Code:
 // wrangler.toml leitet nur /api/* hierher.
 import { finde } from '../server/routen.js';
+import { stosseSammelnAn } from '../server/anstoss.js';
 
 // Werte aus wrangler.toml ([vars]) und die Secrets auch über process.env erreichbar
 // machen. Neuere Laufzeiten tun das bereits selbst; doppelt schadet nicht.
@@ -117,5 +118,15 @@ export default {
     await ziel(req, res);
     if (!res.writableEnded) res.status(500).json({ fehler: 'Keine Antwort vom Handler.' });
     return alsResponse(res);
+  },
+
+  // Eigener Zeitplan (wrangler.toml, [triggers]): stößt nur den Actions-Lauf an, sammelt
+  // nicht selbst - das bliebe an der 10-ms-Grenze hängen. Anders als GitHubs `schedule`
+  // kommt dieser Takt pünktlich.
+  async scheduled(_controller, env, ctx) {
+    envUebernehmen(env);
+    ctx.waitUntil(stosseSammelnAn().then((r) => {
+      if (r.status === 'fehler') console.error(`Zeitplan: ${r.meldung}`);
+    }));
   },
 };
