@@ -83,6 +83,17 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 
 /* ---- Gerüst ------------------------------------------------------------- */
 
+/* Unter der Statusleiste. Mit „black-translucent“ (Startbildschirm) und in der nativen
+   App liegt die Seite bis ganz oben; beim Scrollen liefen die Zahlen sonst durch Uhrzeit
+   und Akkuanzeige. Ohne Aussparung ist die Fläche null hoch und stört nirgends. */
+body::before {
+  content: ''; position: fixed; inset: 0 0 auto 0; z-index: 45; pointer-events: none;
+  height: env(safe-area-inset-top, 0px);
+  background: rgba(13, 16, 20, 0.92);
+  backdrop-filter: saturate(180%) blur(14px);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+}
+
 .app {
   max-width: 1080px;
   margin: 0 auto;
@@ -421,9 +432,11 @@ td.zahl, th.zahl { text-align: right; }
 
 /* ---- Fußzeile ----------------------------------------------------------- */
 
-.fuss { display: flex; gap: 18px; justify-content: center; margin: 26px 0 4px; font-size: 12px; }
-.fuss a { color: var(--ink3); text-decoration: none; }
-.fuss a:hover { color: var(--ink2); text-decoration: underline; }
+/* Eigener Name, nicht „fuss“: so heißt schon die Zeile unter jeder Kachel, und die
+   zentrierte Fußzeile hatte deren Veränderung und Bezugszeitraum mittig umbrochen. */
+.seitenfuss { display: flex; gap: 18px; justify-content: center; margin: 26px 0 4px; font-size: 12px; }
+.seitenfuss a { color: var(--ink3); text-decoration: none; }
+.seitenfuss a:hover { color: var(--ink2); text-decoration: underline; }
 
 .nowrap { white-space: nowrap; }
 
