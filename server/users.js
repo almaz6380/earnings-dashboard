@@ -116,7 +116,7 @@ export async function setSettings(u, patch) {
 
 // Konto und alles, was dazugehört, unwiderruflich löschen (Store-Pflicht).
 export async function deleteUser(u) {
-  for (const name of ['history', 'latest', 'google_tokens']) await deleteJSON(ukey(u.id, name));
+  for (const name of ['history', 'latest', 'zusammenfassung', 'google_tokens']) await deleteJSON(ukey(u.id, name));
   await deleteJSON(emailKey(u.email));
   await deleteJSON(userKey(u.id));
 }

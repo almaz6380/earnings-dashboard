@@ -4,6 +4,7 @@ import { loadJSON, saveJSON, sperreSetzen, sperreLoesen } from './store.js';
 import { getRates, normBase, round2 } from './fx.js';
 import { SOURCES } from './sources/index.js';
 import { buildSummary } from './summary.js';
+import { speichere as speichereZusammenfassung } from './zusammenfassung.js';
 import { ergaenzeIcons } from './icons.js';
 import { sendDaily } from './notify.js';
 import { getUser, listUserIds, ukey } from './users.js';
@@ -152,6 +153,11 @@ async function sammeln(u, { notify, nurLeicht }) {
     latest.gemeldetAm = today;
     await saveJSON(lKey, latest);
   }
+  // Fertig gerechnet ablegen: /api/state reicht sie dann nur weiter, statt den ganzen
+  // Verlauf bei jedem Öffnen der App neu zu rechnen. Erst nach der Meldung, weil die
+  // Zusammenfassung deren Ergebnis mitträgt.
+  summary.notify = latest.notify || null;
+  try { await speichereZusammenfassung(u.id, summary); } catch { /* dann rechnet /api/state selbst */ }
   return { latest, summary };
 }
 

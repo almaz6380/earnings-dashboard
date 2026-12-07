@@ -4,8 +4,8 @@
 // Sammellauf oder von einem anderen Gerät - von selbst erscheinen, statt bis zum
 // nächsten Tippen auf „Aktualisieren" zu warten. Deshalb ist dieser Handler der
 // billigste im Haus:
-//   - /api/state ginge nicht: es baut die Zusammenfassung über zwei Jahre Verlauf neu,
-//     und im Worker sind nur 10 ms CPU je Aufruf erlaubt (docs/CLOUDFLARE.md).
+//   - /api/state ginge nicht: Es schickt jedes Mal einige hundert KB Zusammenfassung,
+//     und nach jedem neuen Lauf rechnet es sie einmal neu (docs/CLOUDFLARE.md).
 //   - Konto und letzter Lauf kommen in einem MGET statt in zwei GET: jeder Befehl
 //     zählt im Kontingent des Speichers, und bei diesem Takt zählt das doppelt.
 // Geprüft wird trotzdem wie überall: Signatur des Tokens und Passwort-Version des

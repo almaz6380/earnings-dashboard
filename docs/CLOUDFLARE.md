@@ -35,25 +35,31 @@ Worker-Secrets zu Cloudflare.
   - Passwörter werden mit scrypt N=2048 gehasht (`scrypt-n2048.…`, rund 4 ms).
   - Alte N=16384-Hashes prüft der Worker gar nicht (`NUR_GUENSTIGE_HASHES`). Er meldet stattdessen, dass das Passwort einmal über „Passwort vergessen“ neu zu setzen ist.
   - Quellen mit `meta.schwer` (App Store, Google Play) holt nur der Actions-Lauf.
-- **`/api/state` wächst mit dem Verlauf.** Gemessen am 07.12.2026 (Node, 10 Apps, alle Tage mit Betrag): Parsen,
-  `buildSummary` und Antwort zusammen rund 3 ms bei 120 Tagen, rund 10 ms bei 400, rund 17 ms bei 730. Vor dem
-  Umbau auf Ein-Durchgang-Summen (`summenJeBereich`) waren es bei 730 Tagen über 50 ms. Darum holt AdMob
-  Impressionen nicht ein Jahr nach. Wächst der Verlauf auf weit über ein Jahr, braucht `/api/state` eine fertig
-  gerechnete, beim Sammeln gespeicherte Zusammenfassung statt der Rechnung je Aufruf.
+- **`/api/state` rechnet nicht, es reicht weiter.** Die Zusammenfassung rechnet der Sammellauf und legt sie
+  als Text unter `u:<id>:zusammenfassung` ab (`server/zusammenfassung.js`): eine Zeile Kopf (Form, Lauf, Tag,
+  Währung), dann das JSON. `/api/state` holt sie mit `latest` in einem MGET und schickt sie unverändert, solange
+  der Kopf passt, sonst wird wie früher gerechnet und neu abgelegt. Gemessen am 07.12.2026 (Node, 10 Apps,
+  alle Tage mit Betrag): 0,2 ms bei 120 Tagen, 0,8 ms bei 730. Selbst gerechnet waren es rund 3, 10 und 17 ms
+  bei 120, 400 und 730 Tagen (vor dem Umbau auf `summenJeBereich` über 50 ms bei 730).
+  Ändert sich die Form der Zusammenfassung, `FORM` in `server/zusammenfassung.js` erhöhen.
+- **Teuer bleibt das Sammeln im Worker.** Der leichte Lauf liest den ganzen Verlauf, rechnet die Zusammenfassung
+  und schreibt beides: bei einem Jahr Verlauf rund 10 ms, mit zwei Jahren deutlich darüber. Darum holt AdMob
+  Impressionen nicht ein Jahr nach. Soll der Verlauf weit über ein Jahr wachsen, muss er geteilt werden (jüngste
+  Monate getrennt vom Rest), damit der leichte Lauf nur den jüngsten Teil anfasst.
 - **Sammeln nie in den Worker zurückholen.** Ein Cron-Trigger im Worker hätte dieselbe
   10-ms-Grenze.
 - **Was die offene App im Takt fragt, muss `/api/stand` bleiben.** Die Oberfläche fragt
   alle 15 Sekunden nach dem Zeitstempel des letzten Laufs (alle 60 Sekunden, wenn der
   Tab nur offen steht) und lädt `/api/state` nur, wenn er sich geändert hat.
-  `/api/state` in diesem Takt wäre beides zu teuer: es baut die Zusammenfassung über
-  zwei Jahre Verlauf neu (CPU) und liest Verlauf und Kurse mit (Speicher-Befehle).
+  `/api/state` in diesem Takt wäre zu teuer: Es schickt jedes Mal einige hundert KB
+  und braucht mehr Speicher-Befehle, und nach einem neuen Lauf rechnet es.
   `/api/stand` kostet einen einzigen Befehl: Konto und letzter Lauf kommen in einem
   MGET, und geprüft wird nur das signierte Token.
 - **Der Stundenverlauf ist so fein wie die Sammelläufe.** Keine Quelle liefert Stundenwerte.
   Jeder Lauf hält fest, wo der laufende Tag steht (`history.intraday`), und die Kurve „1T“
   zeigt diese Zwischenstände. Liegen Stunden zwischen zwei Läufen, steht der Zuwachs am
   späteren Punkt. Gespeichert wird nur bei Änderung, höchstens ein Punkt je Viertelstunde
-  und nur für heute und gestern, damit `/api/state` unter der 10-ms-Grenze bleibt.
+  und nur für heute und gestern, damit der Verlauf klein und der Sammellauf im Worker unter der 10-ms-Grenze bleibt.
 - **Auf GitHubs Zeitplan ist kein Verlass.** Gemessen am 05.10.2026: 17 von rund 90
   geplanten Sammelläufen in fünf Tagen, Abstände von drei bis fünf Stunden, Minuten
   beliebig. GitHub sagt für `schedule` keine Zeit zu und verwirft Läufe unter Last; ein
