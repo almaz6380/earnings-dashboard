@@ -7,7 +7,7 @@ verbindet seine eigenen Quellen und sieht nur seine Zahlen:
 |---|---|---|
 | RevenueCat | Abo-Umsatz (Schätzung vor Store-Abzug), MRR, aktive Abos; mehrere Projekte möglich | Secret-API-Key v2 je Projekt |
 | AdMob | Werbeeinnahmen pro Tag | Google-Login |
-| AdSense | Web-Werbung pro Tag + offenes Guthaben | Google-Login |
+| AdSense | Web-Werbung pro Tag und Website + offenes Guthaben | Google-Login |
 | Google Play | tatsächliche Auszahlung pro Monat (Earnings-Bericht) | Google-Login |
 | App Store | Tageserlöse (Sales) + tatsächliche Auszahlung je Fiskalmonat | API-Key mit Rolle Finance |
 | Wise, PayPal | Kontostände | API-Token bzw. Client-ID/Secret |
@@ -153,7 +153,7 @@ Die Meldung geht nur beim Cron-Lauf raus, nicht beim Klick auf „Aktualisieren�
 - **Verlauf:** Tageswerte 2 Jahre, Kontostand-Snapshots 1 Jahr. Geteilt: die letzten 120 Tage in `history`, Älteres
   im Archiv, das nur der Actions-Lauf schreibt (`server/archiv.js`, `/api/archiv`, siehe `docs/CLOUDFLARE.md`).
 - **Aufschlüsselung nach Apps** (Tab „Apps“): AdMob liefert sie je App, RevenueCat je Projekt, App Store Connect
-  je Titel, Google Play je Produkt. AdSense bleibt außen vor – das sind Webseiten, keine Apps. Gleiche App-Namen
+  je Titel, Google Play je Produkt, AdSense je Website (Zeile „domain (Web)“). Gleiche App-Namen
   aus verschiedenen Quellen (Werbung und Abos derselben App) landen in einer Zeile. Gezählt wird nur, was auch in
   die Gesamtsumme geht, damit nichts doppelt erscheint. Ein Tipp auf eine App öffnet ihre Detailseite: freier
   Zeitraum, Vergleich, Anteil an allem, Verlauf je Kanal, eCPM und Impressionen, iOS gegen Android, Wochentage.

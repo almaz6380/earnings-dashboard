@@ -9,7 +9,7 @@ import ZeitraumWahl, { useZeitraum } from '../ZeitraumWahl.jsx';
 import Veraenderung, { vorzeichen } from '../Veraenderung.jsx';
 import { addiere, mitVergleich, fmtFach } from './Analyse.jsx';
 
-const PLATTFORM = { ios: 'iOS', android: 'Android' };
+const PLATTFORM = { ios: 'iOS', android: 'Android', web: 'Web' };
 
 // eCPM und Impressionen je Fach (Tag/Woche/Monat): eCPM aus den Summen, nicht als Schnitt
 // der Tageswerte - ein Tag mit zehn Impressionen soll nicht so viel zählen wie einer mit zehntausend.
