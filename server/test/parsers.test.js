@@ -10,7 +10,7 @@ import { parseEarningsCsv, parseDate, fetchData as playFetch } from '../sources/
 import { sumSales, sumFinance, makeJwt, salesByApp, reportUrl, appleFehler, zusammenfassen } from '../sources/appstore.js';
 import { parseReport, storeInfoAusApps, zuStore } from '../sources/admob.js';
 import { ausITunes, ausPlaySeite, findeIcon } from '../icons.js';
-import { parse as parseAdsense } from '../sources/adsense.js';
+import { parse as parseAdsense, parseSeiten } from '../sources/adsense.js';
 import { chartToDaily, mergeProjects, fetchData, projektId } from '../sources/revenuecat.js';
 
 const fx = (f) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', f), 'utf8');
@@ -231,6 +231,20 @@ test('AdSense: Tageswerte und offenes Guthaben', () => {
   );
   assert.deepEqual(r.daily, [{ date: '2026-09-01', amount: 1.25, currency: 'EUR' }]);
   assert.deepEqual(r.balance, { amount: 12.34, currency: 'EUR', label: 'Offenes AdSense-Guthaben' });
+});
+
+test('AdSense: Einnahmen je Website wie Apps, leere Domains und Nullen fallen weg', () => {
+  const r = parseSeiten({
+    headers: [{ name: 'DATE' }, { name: 'DOMAIN_NAME' }, { name: 'ESTIMATED_EARNINGS', currencyCode: 'EUR' }],
+    rows: [
+      { cells: [{ value: '2026-12-18' }, { value: 'Beispiel.at' }, { value: '0.01' }] },
+      { cells: [{ value: '2026-12-18' }, { value: '' }, { value: '0.02' }] },
+      { cells: [{ value: '2026-12-17' }, { value: 'andere.de' }, { value: '0' }] },
+    ],
+  });
+  assert.deepEqual(r, [{ id: 'web:beispiel.at', name: 'beispiel.at', platform: 'web', date: '2026-12-18', amount: 0.01, currency: 'EUR' }]);
+  // Scheitert der Bericht, fehlt nur die Aufschlüsselung.
+  assert.deepEqual(parseSeiten(null), []);
 });
 
 test('RevenueCat-Chart defensiv lesen', () => {

@@ -73,7 +73,7 @@ export default function Analyse({ s, onApp }) {
   const gesamtTage = useMemo(() => addiere(Object.values(quellTage)), [quellTage]);
   const apps = s.apps || [];
 
-  // Was keiner App zugeordnet ist (AdSense sind Webseiten, RevenueCat ohne Projekt-Zuordnung), als eigene Reihe - so ergeben
+  // Was keiner App zugeordnet ist (AdSense ohne Domain, RevenueCat ohne Projekt-Zuordnung), als eigene Reihe - so ergeben
   // die Apps zusammen mit ihr wieder genau die Summe.
   const ohneAppTage = useMemo(() => {
     const appSumme = addiere(apps.map((a) => a.tage));

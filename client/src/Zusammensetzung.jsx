@@ -76,7 +76,7 @@ export function AppListe({ apps, wertFuer, cur, maxZeilen = Infinity, mitLeeren 
 
 // Woraus sich der Betrag eines Zeitraums ergibt: erst nach Kanal, dann nach App.
 // Beide Blöcke laufen auf dieselbe Summe hinaus; was keiner App zugeordnet ist
-// (AdSense sind Webseiten), steht deshalb ausdrücklich als eigene Zeile da.
+// (etwa AdSense ohne Domain), steht deshalb ausdrücklich als eigene Zeile da.
 export default function Zusammensetzung({ s, reihe, tagTitel }) {
   const cur = s.baseCurrency;
   const [art, setArt] = useState('tag');
@@ -167,7 +167,7 @@ export default function Zusammensetzung({ s, reihe, tagTitel }) {
 
       <p className="hinweis klein" style={{ marginTop: 12 }}>
         Veränderung {vergleich}.
-        {ohneApp >= 0.01 && ' „Ohne App-Zuordnung" ist vor allem AdSense: Webseiten, keine Apps.'}
+        {ohneApp >= 0.01 && ' „Ohne App-Zuordnung" ist, was kein Dienst einer App oder Website zuordnet, etwa AdSense für Suche.'}
         {s.subsSource === 'revenuecat' && (s.bySource.appstore?.hasDaily || s.bySource.play?.hasDaily)
           && ' App Store und Google Play stehen nicht hier, weil RevenueCat den Abo-Umsatz schon meldet – sonst zählte er doppelt.'}
       </p>

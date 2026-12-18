@@ -341,7 +341,7 @@ export function buildSummary(history, fx, latest = null, now = new Date(), archi
   // Je App und je Quelle dieselben Zeiträume, damit die Anzeige zwischen 7 Tagen,
   // 30 Tagen und Monat umschalten kann, ohne dass die Quellenzeile stehen bleibt.
   const zeitraeume = (daily) => summenJeBereich(daily, ranges);
-  const PLATTFORM = { ios: 'iOS', android: 'Android' };
+  const PLATTFORM = { ios: 'iOS', android: 'Android', web: 'Web' };
   const apps = [...appsByKey.values()].map((a) => ({
     key: a.key, app: a.app, plattform: a.plattform,
     name: a.plattform ? `${a.name} (${PLATTFORM[a.plattform] || a.plattform})` : a.name,
