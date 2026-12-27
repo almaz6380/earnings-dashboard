@@ -40,6 +40,9 @@ export function vereine(teile, fehler = []) {
     daily: alle('daily'),
     payouts: alle('payouts'),
     apps: alle('apps'),
+    // Nur Monate, die jeder Eintrag vollständig gelesen hat: sonst löschte der Bericht des
+    // einen Kontos die Tage des anderen, das gerade nicht abrufbar war.
+    ersetzt: fehler.length ? [] : (teile[0]?.ersetzt || []).filter((m) => teile.every((t) => t.ersetzt?.includes(m))),
     balance: null,
     balances: teile.flatMap((t) => t.balances || (t.balance ? [t.balance] : [])),
     extra,
@@ -131,6 +134,7 @@ async function sammeln(u, { notify, nurLeicht }) {
       continue;
     }
     const data = vereine(teile, fehler);
+    leereMonate(history, id, data.ersetzt);
     mergeSource(history, id, data, today);
     mergeApps(history, id, data, today);
     if (nachholen && !fehler.length) s.nachgeholt = today;
@@ -212,6 +216,16 @@ export async function runCollectAll({ notify = true, budgetMs = 50_000, minAlter
   }
   out.ms = Date.now() - now;
   return out;
+}
+
+// Monate, die eine Quelle vollständig neu liefert, vorher leeren. Nötig bei Google Play: Der
+// Finanzbericht löst die vorläufigen Verkäufe ab, und ein Tag, der nur im Verkaufsbericht
+// stand, bliebe sonst neben der echten Auszahlung für immer stehen.
+export function leereMonate(history, id, monate = []) {
+  if (!monate?.length) return;
+  const weg = (tage) => { for (const d of Object.keys(tage || {})) if (monate.includes(d.slice(0, 7))) delete tage[d]; };
+  weg(history.daily?.[id]);
+  for (const app of Object.values(history.apps?.[id] || {})) weg(app.daily);
 }
 
 export function mergeSource(history, id, data, today) {
