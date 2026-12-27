@@ -8,7 +8,7 @@ process.env.BASE_CURRENCY = 'EUR';
 const { makeToken, verifyToken, parseCookies, cookieHeader, COOKIE } = await import('../auth.js');
 const { encrypt, decrypt } = await import('../crypto.js');
 const { toBase } = await import('../fx.js');
-const { mergeSource, mergeApps, pruneHistory, emptyHistory } = await import('../collect.js');
+const { mergeSource, mergeApps, pruneHistory, emptyHistory, leereMonate, vereine } = await import('../collect.js');
 const { buildSummary } = await import('../summary.js');
 const { formatDaily } = await import('../notify.js');
 const { makeState, verifyState, makeTicket, verifyTicket } = await import('../google/oauth.js');
@@ -733,4 +733,18 @@ test('/api/state reicht die vom Sammellauf gerechnete Zusammenfassung weiter, oh
     if (alt.url === undefined) delete process.env.KV_REST_API_URL; else process.env.KV_REST_API_URL = alt.url;
     if (alt.tok === undefined) delete process.env.KV_REST_API_TOKEN; else process.env.KV_REST_API_TOKEN = alt.tok;
   }
+});
+
+test('Finanzbericht löst vorläufige Tage ab, ohne Reste und ohne fremde Monate anzufassen', () => {
+  const h = emptyHistory();
+  const alt = [{ id: 'com.x', name: 'X', date: '2026-08-31', amount: 5, currency: 'USD' }, { id: 'com.x', name: 'X', date: '2026-09-01', amount: 2, currency: 'USD' }];
+  mergeSource(h, 'play', { daily: alt }, '2026-09-02');
+  mergeApps(h, 'play', { apps: alt }, '2026-09-02');
+  leereMonate(h, 'play', ['2026-08']);
+  mergeSource(h, 'play', { daily: [{ date: '2026-08-30', amount: 4, currency: 'EUR' }] }, '2026-09-05');
+  assert.deepEqual(h.daily.play, { '2026-09-01': { USD: 2 }, '2026-08-30': { EUR: 4 } });
+  assert.deepEqual(h.apps.play['com.x'].daily, { '2026-09-01': { USD: 2 } });
+  // Zwei Konten: geleert wird nur, was beide gelesen haben, und nichts, wenn eines fehlt.
+  assert.deepEqual(vereine([{ ersetzt: ['2026-08', '2026-09'] }, { ersetzt: ['2026-08'] }]).ersetzt, ['2026-08']);
+  assert.deepEqual(vereine([{ ersetzt: ['2026-08'] }], ['Konto 2: weg']).ersetzt, []);
 });

@@ -8,7 +8,7 @@ verbindet seine eigenen Quellen und sieht nur seine Zahlen:
 | RevenueCat | Abo-Umsatz (Schätzung vor Store-Abzug), MRR, aktive Abos; mehrere Projekte möglich | Secret-API-Key v2 je Projekt |
 | AdMob | Werbeeinnahmen pro Tag | Google-Login |
 | AdSense | Web-Werbung pro Tag und Website + offenes Guthaben | Google-Login |
-| Google Play | tatsächliche Auszahlung pro Monat (Earnings-Bericht) | Google-Login |
+| Google Play | Verkäufe des laufenden Monats (vorläufig, vor Googles Gebühr, einige Tage Verzug) + tatsächliche Auszahlung pro Monat | Google-Login |
 | App Store | Tageserlöse (Sales) + tatsächliche Auszahlung je Fiskalmonat | API-Key mit Rolle Finance |
 | Wise, PayPal | Kontostände | API-Token bzw. Client-ID/Secret |
 | Wechselkurse | EZB-Kurse über frankfurter.app | keiner |

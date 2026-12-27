@@ -6,7 +6,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { parseDelimited, toObjects, parseNumber } from '../csv.js';
 import { unzip } from '../zip.js';
-import { parseEarningsCsv, parseDate, fetchData as playFetch } from '../sources/playEarnings.js';
+import { parseEarningsCsv, parseSalesCsv, parseDate, fetchData as playFetch } from '../sources/playEarnings.js';
 import { sumSales, sumFinance, makeJwt, salesByApp, reportUrl, appleFehler, zusammenfassen } from '../sources/appstore.js';
 import { parseReport, storeInfoAusApps, zuStore } from '../sources/admob.js';
 import { ausITunes, ausPlaySeite, findeIcon } from '../icons.js';
@@ -63,6 +63,54 @@ test('Play: fehlender Bucket ist kein Fehler, sondern "noch nichts da"', async (
 
   // Alles andere bleibt ein echter Fehler - eine fehlende Berechtigung darf nicht durchrutschen.
   await assert.rejects(() => playFetch({ eintrag: cfg, holeToken, fetchJSON: async () => { throw new Error('GET … -> 403: kein Zugriff'); } }), /403/);
+});
+
+// Unkomprimiertes ZIP mit einer Datei - genug für den Leser in zip.js.
+const zipMit = (inhalt) => {
+  const name = Buffer.from('bericht.csv');
+  const lokal = Buffer.alloc(30); lokal.writeUInt32LE(0x04034b50, 0); lokal.writeUInt16LE(name.length, 26);
+  const zentral = Buffer.alloc(46); zentral.writeUInt32LE(0x02014b50, 0); zentral.writeUInt32LE(inhalt.length, 20); zentral.writeUInt16LE(name.length, 28);
+  const ende = Buffer.alloc(22); ende.writeUInt32LE(0x06054b50, 0); ende.writeUInt16LE(1, 10); ende.writeUInt32LE(30 + name.length + inhalt.length, 16);
+  return Buffer.concat([lokal, name, inhalt, zentral, name, ende]);
+};
+const SALES = `Order Number,Order Charged Date,Order Charged Timestamp,Financial Status,Device Model,Product Title,Package ID,Product Type,SKU ID,Currency of Sale,Item Price,Taxes Collected,Charged Amount
+GPA.1234-0002,2026-08-01,1,Charged,x,Pro Abo,com.example.app,subscription,pro,USD,5.49,0.00,5.49
+GPA.9-1,2026-08-02,1,Charged,x,Pro Abo,com.example.app,subscription,pro,EUR,"1,004.19",0.80,"1,004.99"
+GPA.9-2,2026-08-02,1,Charged,x,Pro Abo,com.example.app,subscription,pro,USD,5.00,0.00,5.00
+GPA.9-2,2026-08-03,1,Refund,x,Pro Abo,com.example.app,subscription,pro,USD,5.00,0.00,5.00
+`;
+
+test('Play-Verkäufe: ohne Steuer, je Währung, Erstattungen abgezogen', () => {
+  const r = parseSalesCsv(SALES);
+  assert.deepEqual(r.daily, [
+    { date: '2026-08-01', amount: 5.49, currency: 'USD' },
+    { date: '2026-08-02', amount: 1004.19, currency: 'EUR' },
+    { date: '2026-08-02', amount: 5, currency: 'USD' },
+    { date: '2026-08-03', amount: -5, currency: 'USD' },
+  ]);
+  assert.equal(r.apps[0].storeId, 'com.example.app');
+  assert.deepEqual(parseSalesCsv(SALES.replaceAll(',5.00,0.00,5.00\n', ',-5.00,0.00,-5.00\n').replace('Charged,x,Pro Abo,com.example.app,subscription,pro,USD,-5.00', 'Charged,x,Pro Abo,com.example.app,subscription,pro,USD,5.00')).daily, r.daily);
+});
+
+test('Play: abgerechnete Monate aus dem Finanzbericht, der laufende aus den Verkäufen', async () => {
+  const dateien = { 'earnings/earnings_202607-1.zip': Buffer.from(fx('play_earnings.csv')),
+    'sales/salesreport_202607.zip': Buffer.from(SALES.replaceAll('2026-08', '2026-07')),
+    'sales/salesreport_202608.zip': Buffer.from('\ufeff' + SALES, 'utf16le') };
+  const opt = { eintrag: { PLAY_GCS_BUCKET: 'b' }, holeToken: async () => 't', now: new Date('2026-08-10T00:00:00Z'),
+    fetchJSON: async (u) => ({ items: Object.keys(dateien).filter((n) => n.startsWith(new URL(u).searchParams.get('prefix'))).map((name) => ({ name, updated: '2026-08-09' })) }),
+    fetchBuffer: async (u) => zipMit(dateien[decodeURIComponent(new URL(u).pathname.split('/o/')[1])]) };
+  const r = await playFetch(opt);
+  // Juli nur aus dem Finanzbericht; die dort schon gebuchte Bestellung 0002 zählt im August nicht noch einmal.
+  assert.deepEqual(r.daily.map((d) => `${d.date} ${d.amount} ${d.currency}`), ['2026-07-01 3.44 EUR', '2026-07-02 4.25 EUR', '2026-08-02 1004.19 EUR', '2026-08-02 5 USD', '2026-08-03 -5 USD']);
+  assert.deepEqual(r.payouts.map((p) => [p.month, p.amount]), [['2026-07', 7.69]]);
+  assert.deepEqual([...r.ersetzt].sort(), ['2026-06', '2026-07', '2026-08']);
+  assert.match(r.note, /Vorläufig \(2026-08\)/);
+
+  // Ohne Verkaufsbericht bleiben die Auszahlungen, und der laufende Monat wird nicht geleert.
+  const ohne = await playFetch({ ...opt, fetchJSON: async (u) => { if (u.includes('prefix=sales')) throw new Error('-> 403: nein'); return opt.fetchJSON(u); } });
+  assert.equal(ohne.payouts.length, 1);
+  assert.deepEqual(ohne.ersetzt, ['2026-07']);
+  assert.match(ohne.note, /Verkaufsbericht nicht abrufbar/);
 });
 
 test('ZIP entpacken (Store und Deflate)', () => {
